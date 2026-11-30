@@ -119,8 +119,6 @@ export const DOMESTICS: Record<string, DNSMapping> = {
       'myapp.com',
       '+myqcloud.com',
       'dnspod.com',
-      '+qpic.cn',
-      '+qlogo.cn',
       'qq.com',
       'qq.com.cn',
       // 'qq.wang',

@@ -382,12 +382,7 @@ export const buildDomesticRuleset = task(require.main === module, __filename)(as
           // ) {
           //   return [];
           // }
-          if (domain[0] === '$') {
-            return [
-              `[/${domain.slice(1)}/]${dns}`
-            ];
-          }
-          if (domain[0] === '+') {
+          if (domain[0] === '$' || domain[0] === '+') {
             return [
               `[/${domain.slice(1)}/]${dns}`
             ];
