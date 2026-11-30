@@ -1,7 +1,6 @@
 // @ts-check
 import path from 'node:path';
 import { DOMESTICS, DOH_BOOTSTRAP, AdGuardHomeDNSMapping } from '../Source/non_ip/domestic';
-import { DOMESTIC_CDN } from '../Source/non_ip/domestic_cdn';
 import { DIRECTS, HOSTS, LAN } from '../Source/non_ip/direct';
 import type { DNSMapping } from '../Source/non_ip/direct';
 import { fetchRemoteTextLines, readFileIntoProcessedArray } from './lib/fetch-text-by-line';
@@ -54,16 +53,7 @@ export function createGetDnsMappingRule(allowWildcard: boolean) {
   };
 }
 
-export const getDomesticCdnDomainsRulesetPromise = once(async () => {
-  const domesticCdn = await readFileIntoProcessedArray(path.join(SOURCE_DIR, 'non_ip/domestic_cdn.conf'));
-  const getDnsMappingRuleWithWildcard = createGetDnsMappingRule(true);
-
-  Object.values(DOMESTIC_CDN).forEach(({ domains }) => {
-    appendArrayInPlace(domesticCdn, domains.flatMap(getDnsMappingRuleWithWildcard));
-  });
-
-  return domesticCdn;
-});
+export const getDomesticCdnDomainsRulesetPromise = once(() => readFileIntoProcessedArray(path.join(SOURCE_DIR, 'non_ip/domestic_cdn.conf')));
 
 export const getDomesticAndDirectDomainsRulesetPromise = once(async () => {
   const domestics = await readFileIntoProcessedArray(path.join(SOURCE_DIR, 'non_ip/domestic.conf'));
@@ -98,14 +88,7 @@ export const buildDomesticRuleset = task(require.main === module, __filename)(as
   const [domestics, directs, lans] = await getDomesticAndDirectDomainsRulesetPromise();
   const domesticCdn = await getDomesticCdnDomainsRulesetPromise();
 
-  // Preserve existing provider IDs, and namespace CDN providers so the same
-  // provider can appear in both sources without overwriting its ruleset or DNS policy.
-  const domesticMappings = Object.entries(DOMESTIC_CDN).reduce<Record<string, DNSMapping>>((mappings, [name, mapping]) => {
-    mappings[`DOMESTIC_CDN_${name}`] = mapping;
-    return mappings;
-  }, { ...DOMESTICS });
-
-  const dataset: Array<[name: string, mapping: DNSMapping]> = ([DOH_BOOTSTRAP, domesticMappings, DIRECTS, LAN, HOSTS] as const).flatMap(Object.entries);
+  const dataset: Array<[name: string, mapping: DNSMapping]> = ([DOH_BOOTSTRAP, DOMESTICS, DIRECTS, LAN, HOSTS] as const).flatMap(Object.entries);
 
   return Promise.all([
     new RulesetOutput(span, 'domestic', 'non_ip')
@@ -361,7 +344,7 @@ export const buildDomesticRuleset = task(require.main === module, __filename)(as
         'https://doh.pub/dns-query',
         'https://dns.alidns.com/dns-query',
         '[//]udp://10.10.1.1:53',
-        ...(([domesticMappings, DIRECTS, LAN, HOSTS] as const).flatMap(Object.values) as DNSMapping[]).flatMap(({ domains, dns: _dns }) => domains.flatMap((domain) => {
+        ...(([DOMESTICS, DIRECTS, LAN, HOSTS] as const).flatMap(Object.values) as DNSMapping[]).flatMap(({ domains, dns: _dns }) => domains.flatMap((domain) => {
           if (!_dns) {
             return [];
           }
