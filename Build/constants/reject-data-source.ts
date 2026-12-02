@@ -115,11 +115,10 @@ export const DOMAIN_LISTS_EXTRA: HostsSource[] = [
   //   true
   // ],
   // Curben's UrlHaus Malicious URL Blocklist
+  // The pages.dev mirrors stopped updating on 2026-10-14 but still answer 200, so they are not used
   [
-    'https://urlhaus-filter.pages.dev/urlhaus-filter-domains-online.txt',
+    'https://malware-filter.gitlab.io/urlhaus-filter/urlhaus-filter-domains-online.txt',
     [
-      'https://malware-filter.pages.dev/urlhaus-filter-domains-online.txt',
-      'https://malware-filter.gitlab.io/urlhaus-filter/urlhaus-filter-domains-online.txt',
       'https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-domains-online.txt',
       'https://curbengh.github.io/urlhaus-filter/urlhaus-filter-domains-online.txt'
     ],
@@ -127,6 +126,12 @@ export const DOMAIN_LISTS_EXTRA: HostsSource[] = [
   ],
   [
     'https://raw.githubusercontent.com/DandelionSprout/adfilt/master/Alternate%20versions%20Anti-Malware%20List/AntiMalwareDomains.txt',
+    [],
+    true
+  ],
+  // NetAPI compromised domains: malware and phishing domains seen in the last 48 hours
+  [
+    'https://netapi.com/api2/netapi-compromised-domains.txt',
     [],
     true
   ]
@@ -144,11 +149,10 @@ export const PHISHING_HOSTS_EXTRA: HostsSource[] = [
 ];
 
 export const PHISHING_DOMAIN_LISTS_EXTRA: HostsSource[] = [
+  // The pages.dev mirrors stopped updating on 2026-10-13 but still answer 200, so they are not used
   [
-    'https://phishing-filter.pages.dev/phishing-filter-domains.txt',
+    'https://malware-filter.gitlab.io/phishing-filter/phishing-filter-domains.txt',
     [
-      'https://malware-filter.pages.dev/phishing-filter-domains.txt',
-      'https://malware-filter.gitlab.io/phishing-filter/phishing-filter-domains.txt',
       'https://malware-filter.gitlab.io/malware-filter/phishing-filter-domains.txt',
       'https://curbengh.github.io/phishing-filter/phishing-filter-domains.txt'
     ],
