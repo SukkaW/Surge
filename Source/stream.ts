@@ -845,7 +845,7 @@ export const ALL: StreamService[] = [
   ENCORE_TVB,
   ENCORE_TVB_JP_TVER,
   FRIDAY_TW, FOX_NOW, FOX_PLUS,
-  HBO, HBO_ASIA, HIMALAYA_FM, HULU, HWTV,
+  HBO, HBO_ASIA, HIMALAYA_FM, HULU, HULU_JP, HWTV,
   IQIYI_GLOBAL, ITV,
   JOOX,
   KKBOX,
@@ -866,7 +866,6 @@ export const NORTH_AMERICA: StreamService[] = [
   FOX_NOW,
   FOX_PLUS,
   HULU, // Hulu US
-  HULU_JP,
   VUDU,
   // HBO,
   // www.nfl.com
