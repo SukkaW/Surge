@@ -12,6 +12,8 @@ module.exports = require('eslint-config-sukka').sukka({
   ts: true,
   yaml: false
 }, {
+  ignores: ['packages/**']
+}, {
   rules: {
     'sukka/unicorn/filename-case': 'off',
     'sukka/prefer-foxts-noop': 'off'

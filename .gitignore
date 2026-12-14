@@ -6,4 +6,7 @@ node_modules
 public
 tmp.*
 .BUILD_FINISHED
+packages/*/dist
+.nyc_output
+coverage
 !.vscode

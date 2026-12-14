@@ -2,6 +2,7 @@ import path from 'node:path';
 import { domainToASCII } from 'node:url';
 import { merge as mergeCidr } from 'fast-cidr-tools';
 import { createRetrieKeywordFilter as createKeywordFilter } from 'foxts/retrie';
+import type { RuleIR } from 'split-tunnel';
 
 import type { BaseWriteStrategy } from '../writing-strategy/base';
 import { AdGuardHome } from '../writing-strategy/adguardhome';
@@ -12,42 +13,11 @@ import { SurfboardRuleSet } from '../writing-strategy/surfboard';
 import { SurgeDomainSet, SurgeMitmSgmodule, SurgeRuleSet } from '../writing-strategy/surge';
 
 /**
- * A structured-clone friendly snapshot of everything FileOutput feeds into its
- * strategies. Only `domains` is big (the '.'-prefixed trie dump, still unicode);
- * everything else is at most a few thousand short strings. Plain arrays are used
- * (not Set) so the contract survives any worker serialization mode.
- */
-export interface StrategyWriteData {
-  /** Raw trie dump, '.'-prefix means include-all-subdomain, NOT yet punycoded */
-  domains: string[],
-  domainKeywords: string[],
-  whitelistKeywords: string[],
-  wildcards: string[],
-  userAgents: string[],
-  processNames: string[],
-  processPaths: string[],
-  urlRegexes: string[],
-  ipcidr: string[],
-  ipcidrNoResolve: string[],
-  ipcidr6: string[],
-  ipcidr6NoResolve: string[],
-  ipasn: string[],
-  ipasnNoResolve: string[],
-  geoip: string[],
-  geoipNoResolve: string[],
-  sourceIpOrCidr: string[],
-  sourcePort: string[],
-  destPort: string[],
-  protocol: string[],
-  otherRules: string[]
-}
-
-/**
- * Write a StrategyWriteData snapshot into strategies. This is the extracted body
+ * Write a RuleIR snapshot into strategies. This is the extracted body
  * of FileOutput#writeToStrategies and MUST keep the exact same write order, since
  * the order of writeXxx calls determines the line order of the final output.
  */
-export function writeDataToStrategies(data: StrategyWriteData, strategies: BaseWriteStrategy[]): void {
+export function writeDataToStrategies(data: RuleIR, strategies: BaseWriteStrategy[]): void {
   // We use both DOMAIN-KEYWORD and whitelisted keyword to whitelist DOMAIN and DOMAIN-SUFFIX
   const kwfilter = createKeywordFilter(data.domainKeywords.concat(data.whitelistKeywords));
 
@@ -82,7 +52,7 @@ export function writeDataToStrategies(data: StrategyWriteData, strategies: BaseW
   const whitelistedKeywords = data.domainKeywords.filter(kw => !whiteKwfilter(kw));
 
   const domainKeywords = new Set(data.domainKeywords);
-  const protocol = new Set(data.protocol);
+  const protocol = new Set(data.protocols);
 
   for (let i = 0; i < strategiesLen; i++) {
     const strategy = strategies[i];
@@ -95,8 +65,8 @@ export function writeDataToStrategies(data: StrategyWriteData, strategies: BaseW
     }
   }
 
-  if (data.wildcards.length) {
-    data.wildcards.forEach((wildcard) => {
+  if (data.domainWildcards.length) {
+    data.domainWildcards.forEach((wildcard) => {
       // Overlapped w/ DOMAIN-kEYWORD
       if (kwfilter(wildcard)) {
         return;
@@ -112,8 +82,8 @@ export function writeDataToStrategies(data: StrategyWriteData, strategies: BaseW
   const userAgent = new Set(data.userAgents);
   const processName = new Set(data.processNames);
   const processPath = new Set(data.processPaths);
-  const sourcePort = new Set(data.sourcePort);
-  const destPort = new Set(data.destPort);
+  const sourcePort = new Set(data.sourcePorts);
+  const destPort = new Set(data.destPorts);
   const urlRegex = new Set(data.urlRegexes);
 
   for (let i = 0; i < strategiesLen; i++) {
@@ -129,8 +99,8 @@ export function writeDataToStrategies(data: StrategyWriteData, strategies: BaseW
       strategy.writeProcessPaths(processPath);
     }
 
-    if (data.sourceIpOrCidr.length) {
-      strategy.writeSourceIpCidrs(data.sourceIpOrCidr);
+    if (data.sourceIpCidrs.length) {
+      strategy.writeSourceIpCidrs(data.sourceIpCidrs);
     }
 
     if (sourcePort.size) {
@@ -152,23 +122,23 @@ export function writeDataToStrategies(data: StrategyWriteData, strategies: BaseW
   let ipcidr6: string[] | null = null;
   let ipcidr6NoResolve: string[] | null = null;
 
-  if (data.ipcidr.length) {
-    ipcidr = mergeCidr(data.ipcidr, true);
+  if (data.ipCidrs.length) {
+    ipcidr = mergeCidr(data.ipCidrs, true);
   }
-  if (data.ipcidrNoResolve.length) {
-    ipcidrNoResolve = mergeCidr(data.ipcidrNoResolve, true);
+  if (data.ipCidrsNoResolve.length) {
+    ipcidrNoResolve = mergeCidr(data.ipCidrsNoResolve, true);
   }
-  if (data.ipcidr6.length) {
-    ipcidr6 = data.ipcidr6;
+  if (data.ipCidr6s.length) {
+    ipcidr6 = data.ipCidr6s;
   }
-  if (data.ipcidr6NoResolve.length) {
-    ipcidr6NoResolve = data.ipcidr6NoResolve;
+  if (data.ipCidr6sNoResolve.length) {
+    ipcidr6NoResolve = data.ipCidr6sNoResolve;
   }
 
-  const ipasn = new Set(data.ipasn);
-  const ipasnNoResolve = new Set(data.ipasnNoResolve);
-  const geoip = new Set(data.geoip);
-  const geoipNoResolve = new Set(data.geoipNoResolve);
+  const ipasn = new Set(data.ipAsns);
+  const ipasnNoResolve = new Set(data.ipAsnsNoResolve);
+  const geoip = new Set(data.geoips);
+  const geoipNoResolve = new Set(data.geoipsNoResolve);
 
   for (let i = 0; i < strategiesLen; i++) {
     const strategy = strategies[i];
@@ -261,5 +231,5 @@ export interface OutputWorkerPayload {
   description: string[],
   dateMs: number,
   strategies: StrategyDescriptor[],
-  data: StrategyWriteData
+  data: RuleIR
 }
