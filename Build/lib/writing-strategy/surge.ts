@@ -1,9 +1,8 @@
-import { appendSetElementsToArray } from 'foxts/append-set-elements-to-array';
-import { BaseWriteStrategy } from './base';
-import { appendArrayInPlace } from 'foxts/append-array-in-place';
-import { noop } from 'foxts/noop';
+import { RuleWriter } from 'split-tunnel/writer';
+import { SurgeDomainSetWriter, SurgeRuleSetWriter } from 'split-tunnel/writer/surge';
 import { isProbablyIpv4 } from 'foxts/is-probably-ip';
 import picocolors from 'picocolors';
+import { BaseWriteStrategy } from './base';
 import { normalizeDomain } from '../normalize-domain';
 import { OUTPUT_MODULES_DIR, OUTPUT_SURGE_DIR } from '../../constants/dir';
 import { withBannerArray, withIdentityContent } from '../misc';
@@ -14,51 +13,23 @@ const rWildcard = /\*+/g;
 const rPattern = /\((?:([^()|]+)\|)+([^()|]*)\)/g;
 
 export class SurgeDomainSet extends BaseWriteStrategy {
-  public readonly name = 'surge domainset';
-
-  // readonly type = 'domainset';
   readonly fileExtension = 'conf';
   type = 'domainset';
 
-  protected result: string[] = [MARKER_DOMAIN];
+  public readonly writer = new SurgeDomainSetWriter();
 
   constructor(outputDir = OUTPUT_SURGE_DIR) {
     super(outputDir);
+    this.writer.writeDomain(MARKER_DOMAIN);
   }
 
   withPadding = withBannerArray;
-
-  writeDomain(domain: string): void {
-    this.result.push(domain);
-  }
-
-  writeDomainSuffix(domain: string): void {
-    this.result.push('.' + domain);
-  }
-
-  writeDomainKeywords = noop;
-  writeDomainWildcard = noop;
-  writeUserAgents = noop;
-  writeProcessNames = noop;
-  writeProcessPaths = noop;
-  writeUrlRegexes = noop;
-  writeIpCidrs = noop;
-  writeIpCidr6s = noop;
-  writeGeoip = noop;
-  writeIpAsns = noop;
-  writeSourceIpCidrs = noop;
-  writeSourcePorts = noop;
-  writeDestinationPorts = noop;
-  writeProtocols = noop;
-  writeOtherRules = noop;
 }
 
 export class SurgeRuleSet extends BaseWriteStrategy {
-  public readonly name: string = 'surge ruleset';
-
   readonly fileExtension = 'conf';
 
-  protected result: string[] = [`DOMAIN,${MARKER_DOMAIN}`];
+  public readonly writer = new SurgeRuleSetWriter();
 
   constructor(
     /** Surge RULE-SET can be both ip or non_ip, so this needs to be specified */
@@ -66,98 +37,18 @@ export class SurgeRuleSet extends BaseWriteStrategy {
     public readonly outputDir = OUTPUT_SURGE_DIR
   ) {
     super(outputDir);
+    this.writer.writeDomain(MARKER_DOMAIN);
   }
 
   withPadding = withBannerArray;
-
-  writeDomain(domain: string): void {
-    this.result.push('DOMAIN,' + domain);
-  }
-
-  writeDomainSuffix(domain: string): void {
-    this.result.push('DOMAIN-SUFFIX,' + domain);
-  }
-
-  writeDomainKeywords(keyword: Set<string>): void {
-    appendSetElementsToArray(this.result, keyword, i => `DOMAIN-KEYWORD,${i}`);
-  }
-
-  writeDomainWildcard(wildcard: string): void {
-    this.result.push(`DOMAIN-WILDCARD,${wildcard}`);
-  }
-
-  writeUserAgents(userAgent: Set<string>): void {
-    appendSetElementsToArray(this.result, userAgent, i => `USER-AGENT,${i}`);
-  }
-
-  writeProcessNames(processName: Set<string>): void {
-    appendSetElementsToArray(this.result, processName, i => `PROCESS-NAME,${i}`);
-  }
-
-  writeProcessPaths(processPath: Set<string>): void {
-    appendSetElementsToArray(this.result, processPath, i => `PROCESS-NAME,${i}`);
-  }
-
-  writeUrlRegexes(urlRegex: Set<string>): void {
-    appendSetElementsToArray(this.result, urlRegex, i => `URL-REGEX,${i}`);
-  }
-
-  writeIpCidrs(ipCidr: string[], noResolve: boolean): void {
-    for (let i = 0, len = ipCidr.length; i < len; i++) {
-      this.result.push(`IP-CIDR,${ipCidr[i]}${noResolve ? ',no-resolve' : ''}`);
-    }
-  }
-
-  writeIpCidr6s(ipCidr6: string[], noResolve: boolean): void {
-    for (let i = 0, len = ipCidr6.length; i < len; i++) {
-      this.result.push(`IP-CIDR6,${ipCidr6[i]}${noResolve ? ',no-resolve' : ''}`);
-    }
-  }
-
-  writeGeoip(geoip: Set<string>, noResolve: boolean): void {
-    appendSetElementsToArray(this.result, geoip, i => `GEOIP,${i}${noResolve ? ',no-resolve' : ''}`);
-  }
-
-  writeIpAsns(asns: Set<string>, noResolve: boolean): void {
-    appendSetElementsToArray(this.result, asns, i => `IP-ASN,${i}${noResolve ? ',no-resolve' : ''}`);
-  }
-
-  writeSourceIpCidrs(sourceIpCidr: string[]): void {
-    for (let i = 0, len = sourceIpCidr.length; i < len; i++) {
-      this.result.push(`SRC-IP,${sourceIpCidr[i]}`);
-    }
-  }
-
-  writeSourcePorts(port: Set<string>): void {
-    appendSetElementsToArray(this.result, port, i => `SRC-PORT,${i}`);
-  }
-
-  writeDestinationPorts(port: Set<string>): void {
-    appendSetElementsToArray(this.result, port, i => `DEST-PORT,${i}`);
-  }
-
-  writeProtocols(protocol: Set<string>): void {
-    appendSetElementsToArray(this.result, protocol, i => `PROTOCOL,${i}`);
-  }
-
-  writeOtherRules(rule: string[]): void {
-    appendArrayInPlace(this.result, rule);
-  }
 }
 
-export class SurgeMitmSgmodule extends BaseWriteStrategy {
+class SurgeMitmSgmoduleWriter extends RuleWriter {
   public readonly name = 'surge sgmodule';
-
-  // readonly type = 'domainset';
-  readonly fileExtension = 'sgmodule';
-  readonly type = '';
 
   private readonly rules = new Set<string>();
 
-  // #!desc only carries a size derived from the rules, no volatile date
-  protected override readonly skipCompareOnCI = true;
-
-  protected get result() {
+  public toLines(): string[] | null {
     if (this.rules.size === 0) {
       return null;
     }
@@ -171,23 +62,7 @@ export class SurgeMitmSgmodule extends BaseWriteStrategy {
     ];
   }
 
-  withPadding = withIdentityContent;
-
-  constructor(moduleName: string, outputDir = OUTPUT_MODULES_DIR) {
-    super(outputDir);
-    this.withFilename(moduleName);
-  }
-
-  writeDomain = noop;
-
-  writeDomainSuffix = noop;
-
-  writeDomainKeywords = noop;
-  writeDomainWildcard = noop;
-  writeUserAgents = noop;
-  writeProcessNames = noop;
-  writeProcessPaths = noop;
-  writeUrlRegexes(urlRegexes: Set<string>): void {
+  override writeUrlRegexes(urlRegexes: Set<string>): void {
     const urlRegexResults: Array<{ origin: string, processed: string[] }> = [];
 
     const parsedFailures: Array<[original: string, processed: string]> = [];
@@ -275,14 +150,21 @@ export class SurgeMitmSgmodule extends BaseWriteStrategy {
       this.rules.add(parsed[i][1]);
     }
   }
+}
 
-  writeIpCidrs = noop;
-  writeIpCidr6s = noop;
-  writeGeoip = noop;
-  writeIpAsns = noop;
-  writeSourceIpCidrs = noop;
-  writeSourcePorts = noop;
-  writeDestinationPorts = noop;
-  writeProtocols = noop;
-  writeOtherRules = noop;
+export class SurgeMitmSgmodule extends BaseWriteStrategy {
+  readonly fileExtension = 'sgmodule';
+  readonly type = '';
+
+  public readonly writer = new SurgeMitmSgmoduleWriter();
+
+  // #!desc only carries a size derived from the rules, no volatile date
+  protected override readonly skipCompareOnCI = true;
+
+  withPadding = withIdentityContent;
+
+  constructor(moduleName: string, outputDir = OUTPUT_MODULES_DIR) {
+    super(outputDir);
+    this.withFilename(moduleName);
+  }
 }

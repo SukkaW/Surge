@@ -1,26 +1,18 @@
-import { noop } from 'foxts/noop';
-import { SurgeRuleSet } from './surge';
+import { SurfboardRuleSetWriter } from 'split-tunnel/writer/surfboard';
+import { BaseWriteStrategy } from './base';
+import { withBannerArray } from '../misc';
 import { OUTPUT_SURFBOARD_DIR } from '../../constants/dir';
-import { appendSetElementsToArray } from 'foxts/append-set-elements-to-array';
 import { MARKER_DOMAIN } from '../../constants/description';
 
-export class SurfboardRuleSet extends SurgeRuleSet {
-  public override readonly name: string = 'surfboard for android ruleset';
+export class SurfboardRuleSet extends BaseWriteStrategy {
+  readonly fileExtension = 'conf';
 
-  protected result: string[] = [`DOMAIN,${MARKER_DOMAIN}`];
+  public readonly writer = new SurfboardRuleSetWriter();
+
   constructor(public readonly type: 'ip' | 'non_ip' /* | (string & {}) */, public readonly outputDir = OUTPUT_SURFBOARD_DIR) {
-    super(type, outputDir);
+    super(outputDir);
+    this.writer.writeDomain(MARKER_DOMAIN);
   }
 
-  override writeDomainWildcard = noop;
-  override writeUserAgents = noop;
-  override writeUrlRegexes = noop;
-  override writeIpAsns = noop;
-
-  override writeSourcePorts(port: Set<string>): void {
-    // https://getsurfboard.com/docs/profile-format/rule/misc
-    appendSetElementsToArray(this.result, port, i => `IN-PORT,${i}`);
-  }
-
-  override writeOtherRules = noop;
+  withPadding = withBannerArray;
 }

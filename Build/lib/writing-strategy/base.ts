@@ -1,4 +1,5 @@
 import { isCI } from 'ci-info';
+import type { RuleWriter } from 'split-tunnel/writer';
 import type { Span } from '../../trace';
 import { calculateContentHash } from '../content-hash';
 import { compareAndWriteFile, compareAndWriteFileInWorker, writeFileLines, writeFileLinesSync } from '../create-file';
@@ -8,7 +9,11 @@ import { compareAndWriteFile, compareAndWriteFileInWorker, writeFileLines, write
  * date is written to a file.
  */
 export abstract class BaseWriteStrategy {
-  public abstract readonly name: string;
+  public abstract readonly writer: RuleWriter;
+
+  public get name(): string {
+    return this.writer.name;
+  }
 
   /**
    * Sometimes a ruleset will create extra files (e.g. reject-url-regex w/ mitm.sgmodule),
@@ -26,8 +31,6 @@ export abstract class BaseWriteStrategy {
 
   constructor(public readonly outputDir: string) {}
 
-  protected abstract result: string[] | null;
-
   /**
    * Whether the output has no volatile metadata (e.g. "Last Updated") to preserve,
    * so on CI the previous file can simply be overwritten without comparison (the
@@ -35,24 +38,6 @@ export abstract class BaseWriteStrategy {
    * Only enable this when withPadding emits neither a banner nor any date.
    */
   protected readonly skipCompareOnCI: boolean = false;
-
-  abstract writeDomain(domain: string): void;
-  abstract writeDomainSuffix(domain: string): void;
-  abstract writeDomainKeywords(keyword: Set<string>): void;
-  abstract writeDomainWildcard(wildcard: string): void;
-  abstract writeUserAgents(userAgent: Set<string>): void;
-  abstract writeProcessNames(processName: Set<string>): void;
-  abstract writeProcessPaths(processPath: Set<string>): void;
-  abstract writeUrlRegexes(urlRegex: Set<string>): void;
-  abstract writeIpCidrs(ipCidr: string[], noResolve: boolean): void;
-  abstract writeIpCidr6s(ipCidr6: string[], noResolve: boolean): void;
-  abstract writeGeoip(geoip: Set<string>, noResolve: boolean): void;
-  abstract writeIpAsns(asns: Set<string>, noResolve: boolean): void;
-  abstract writeSourceIpCidrs(sourceIpCidr: string[]): void;
-  abstract writeSourcePorts(port: Set<string>): void;
-  abstract writeDestinationPorts(port: Set<string>): void;
-  abstract writeProtocols(protocol: Set<string>): void;
-  abstract writeOtherRules(rule: string[]): void;
 
   protected abstract withPadding(title: string, description: string[] | readonly string[], date: Date, content: string[], contentHash: string | null): string[];
 
@@ -63,7 +48,7 @@ export abstract class BaseWriteStrategy {
     date: Date,
     filePath: string
   ): void | Promise<void> {
-    const result = this.result;
+    const result = this.writer.toLines();
     if (!result) {
       return;
     }
@@ -109,7 +94,7 @@ export abstract class BaseWriteStrategy {
     date: Date,
     filePath: string
   ): Promise<void> {
-    const result = this.result;
+    const result = this.writer.toLines();
     if (!result) {
       return;
     }
@@ -140,6 +125,6 @@ export abstract class BaseWriteStrategy {
   }
 
   public get content() {
-    return this.result;
+    return this.writer.toLines();
   }
 }

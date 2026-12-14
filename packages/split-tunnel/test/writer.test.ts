@@ -12,7 +12,11 @@ import { AdGuardHomeWriter } from '../src/writer/adguardhome.ts';
 class EmptyWriter extends RuleWriter {
   public readonly name = 'empty';
 
-  public readonly content = null;
+  private readonly result = null;
+
+  public toLines(): null {
+    return this.result;
+  }
 }
 
 describe('RuleWriter default unsupported tracking', () => {
@@ -39,7 +43,7 @@ describe('RuleWriter default unsupported tracking', () => {
     const writer = new EmptyWriter();
     writeRuleIR(builder.toIR(), writer);
 
-    expect(writer.content).toEqual(null);
+    expect(writer.toLines()).toEqual(null);
     expect(writer.unsupportedCount).toEqual(17);
     expect(writer.getUnsupportedCounts()).toEqual({
       domain: 1,
@@ -100,7 +104,7 @@ describe('writeRuleIR pipeline', () => {
     const surge = new SurgeRuleSetWriter();
     writeRuleIR(ir, [surge]);
 
-    expect(surge.content).toEqual([
+    expect(surge.toLines()).toEqual([
       'DOMAIN,z.com',
       'DOMAIN,aa.com',
       'DOMAIN,bb.com',
@@ -121,7 +125,7 @@ describe('writeRuleIR pipeline', () => {
     const writer = new SurgeRuleSetWriter();
     writeRuleIR(ir, writer);
 
-    expect(writer.content).toEqual([
+    expect(writer.toLines()).toEqual([
       'DOMAIN,a.com',
       'DOMAIN,a.com',
       'DOMAIN,b.com'
@@ -141,8 +145,8 @@ describe('Format writers', () => {
     const clash = new ClashDomainSetWriter();
     writeRuleIR(ir, [surge, clash]);
 
-    expect(surge.content).toEqual(['.test.org', 'example.com']);
-    expect(clash.content).toEqual(['+.test.org', 'example.com']);
+    expect(surge.toLines()).toEqual(['.test.org', 'example.com']);
+    expect(clash.toLines()).toEqual(['+.test.org', 'example.com']);
     expect(surge.unsupportedCount).toEqual(1);
     expect(clash.unsupportedCount).toEqual(1);
   });
@@ -177,7 +181,7 @@ describe('Format writers', () => {
     writeRuleIR(ir, [surge, surfboard]);
 
     expect(surge.unsupportedCount).toEqual(0);
-    expect(surge.content).toEqual([
+    expect(surge.toLines()).toEqual([
       'DOMAIN,a.com',
       'DOMAIN-SUFFIX,b.com',
       'DOMAIN-KEYWORD,kw',
@@ -201,7 +205,7 @@ describe('Format writers', () => {
       'GEOIP,CN'
     ]);
 
-    expect(surfboard.content).toEqual([
+    expect(surfboard.toLines()).toEqual([
       'DOMAIN,a.com',
       'DOMAIN-SUFFIX,b.com',
       'DOMAIN-KEYWORD,kw',
@@ -259,7 +263,7 @@ describe('Format writers', () => {
     const ipset = new ClashIpSetWriter();
     writeRuleIR(ir, [clash, legacy, ipset]);
 
-    expect(clash.content).toEqual([
+    expect(clash.toLines()).toEqual([
       'DOMAIN,a.com',
       'DOMAIN-SUFFIX,b.com',
       'DOMAIN-KEYWORD,kw',
@@ -293,10 +297,10 @@ describe('Format writers', () => {
       protocol: 1,
       'ip-asn': 2
     });
-    expect(legacy.content).not.toInclude('DOMAIN-WILDCARD,*.c.com');
-    expect(legacy.content).not.toInclude('IP-ASN,13335');
+    expect(legacy.toLines()).not.toInclude('DOMAIN-WILDCARD,*.c.com');
+    expect(legacy.toLines()).not.toInclude('IP-ASN,13335');
 
-    expect(ipset.content).toEqual([
+    expect(ipset.toLines()).toEqual([
       '8.8.8.8/32',
       '2001:db8::2/128',
       '1.1.1.1/32',
@@ -322,7 +326,7 @@ describe('Format writers', () => {
       domain_keyword: ['kw'],
       ip_cidr: ['1.1.1.1/32', '2001:db8::1/128']
     });
-    expect(JSON.parse(singbox.content.join('\n'))).toEqual({
+    expect(JSON.parse(singbox.toLines().join('\n'))).toEqual({
       version: 2,
       rules: [
         {
@@ -392,7 +396,7 @@ describe('Format writers', () => {
     const agh = new AdGuardHomeWriter();
     writeRuleIR(ir, agh);
 
-    expect(agh.content).toEqual([
+    expect(agh.toLines()).toEqual([
       '|a.com^',
       '||b.com^',
       String.raw`/ad\.track/`,

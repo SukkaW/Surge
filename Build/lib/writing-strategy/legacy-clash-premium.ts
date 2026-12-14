@@ -1,19 +1,18 @@
-import { noop } from 'foxts/noop';
+import { LegacyClashPremiumRuleSetWriter } from 'split-tunnel/writer/legacy-clash-premium';
 import { OUTPUT_LEAGCY_CLASH_PREMIUM_DIR } from '../../constants/dir';
-import { ClashClassicRuleSet } from './clash';
+import { BaseWriteStrategy } from './base';
+import { withBannerArray } from '../misc';
 import { MARKER_DOMAIN } from '../../constants/description';
 
-export class LegacyClashPremiumClassicRuleSet extends ClashClassicRuleSet {
-  public override readonly name = 'legacy clash premium classic ruleset';
-
+export class LegacyClashPremiumClassicRuleSet extends BaseWriteStrategy {
   readonly fileExtension = 'txt';
 
-  protected result: string[] = [`DOMAIN,${MARKER_DOMAIN}`];
+  public readonly writer = new LegacyClashPremiumRuleSetWriter();
 
   constructor(public readonly type: 'ip' | 'non_ip' /* | (string & {}) */, public readonly outputDir = OUTPUT_LEAGCY_CLASH_PREMIUM_DIR) {
-    super(type, outputDir);
+    super(outputDir);
+    this.writer.writeDomain(MARKER_DOMAIN);
   }
 
-  override writeDomainWildcard = noop;
-  override writeIpAsns = noop;
+  withPadding = withBannerArray;
 }

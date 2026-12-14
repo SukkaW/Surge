@@ -7,18 +7,57 @@
     "url": "git+https://github.com/SukkaW/Surge.git",
     "directory": "packages/split-tunnel"
   },
-  "main": "./dist/index.js",
-  "module": "./dist/index.mjs",
-  "types": "./dist/index.d.ts",
   "files": [
     "dist"
   ],
   "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.mjs",
-      "require": "./dist/index.js",
-      "default": "./dist/index.js"
+    "./ir": {
+      "types": "./dist/ir.d.ts",
+      "import": "./dist/ir.mjs",
+      "require": "./dist/ir.js",
+      "default": "./dist/ir.js"
+    },
+    "./writer": {
+      "types": "./dist/writer.d.ts",
+      "import": "./dist/writer.mjs",
+      "require": "./dist/writer.js",
+      "default": "./dist/writer.js"
+    },
+    "./writer/surge": {
+      "types": "./dist/writer/surge.d.ts",
+      "import": "./dist/writer/surge.mjs",
+      "require": "./dist/writer/surge.js",
+      "default": "./dist/writer/surge.js"
+    },
+    "./writer/clash": {
+      "types": "./dist/writer/clash.d.ts",
+      "import": "./dist/writer/clash.mjs",
+      "require": "./dist/writer/clash.js",
+      "default": "./dist/writer/clash.js"
+    },
+    "./writer/legacy-clash-premium": {
+      "types": "./dist/writer/legacy-clash-premium.d.ts",
+      "import": "./dist/writer/legacy-clash-premium.mjs",
+      "require": "./dist/writer/legacy-clash-premium.js",
+      "default": "./dist/writer/legacy-clash-premium.js"
+    },
+    "./writer/singbox": {
+      "types": "./dist/writer/singbox.d.ts",
+      "import": "./dist/writer/singbox.mjs",
+      "require": "./dist/writer/singbox.js",
+      "default": "./dist/writer/singbox.js"
+    },
+    "./writer/surfboard": {
+      "types": "./dist/writer/surfboard.d.ts",
+      "import": "./dist/writer/surfboard.mjs",
+      "require": "./dist/writer/surfboard.js",
+      "default": "./dist/writer/surfboard.js"
+    },
+    "./writer/adguardhome": {
+      "types": "./dist/writer/adguardhome.d.ts",
+      "import": "./dist/writer/adguardhome.mjs",
+      "require": "./dist/writer/adguardhome.js",
+      "default": "./dist/writer/adguardhome.js"
     },
     "./package.json": "./package.json"
   },
@@ -39,6 +78,8 @@
   "author": "Sukka <https://skk.moe>",
   "license": "MIT",
   "dependencies": {
+    "fast-cidr-tools": "^0.3.5",
+    "fast-escape-regexp": "^1.0.1",
     "foxts": "^5.9.2",
     "hntrie": "^1.2.0"
   },
