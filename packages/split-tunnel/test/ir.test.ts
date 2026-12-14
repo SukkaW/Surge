@@ -1,6 +1,6 @@
 import { describe, it } from 'mocha';
 import { expect } from 'earl';
-import { RuleBuilder } from '../src/index.ts';
+import { RuleBuilder } from '../src/ir.ts';
 
 describe('RuleBuilder', () => {
   it('starts with empty IR', () => {

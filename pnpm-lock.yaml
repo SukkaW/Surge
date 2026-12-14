@@ -339,6 +339,12 @@ importers:
 
   packages/split-tunnel:
     dependencies:
+      fast-cidr-tools:
+        specifier: ^0.3.5
+        version: 0.3.5
+      fast-escape-regexp:
+        specifier: ^1.0.1
+        version: 1.0.1
       foxts:
         specifier: ^5.9.2
         version: 5.9.2

@@ -1,7 +1,7 @@
 import { SpanCategory } from '../../trace';
 import type { Span } from '../../trace';
-import { RuleBuilder } from 'split-tunnel';
-import type { RuleIR } from 'split-tunnel';
+import { RuleBuilder } from 'split-tunnel/ir';
+import type { RuleIR } from 'split-tunnel/ir';
 import { not, nullthrow } from 'foxts/guard';
 import { addArrayElementsToSet } from 'foxts/add-array-elements-to-set';
 import type { MaybePromise } from '../misc';
