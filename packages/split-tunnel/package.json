@@ -17,6 +17,12 @@
       "require": "./dist/ir.js",
       "default": "./dist/ir.js"
     },
+    "./ingest/surge": {
+      "types": "./dist/ingest/surge.d.ts",
+      "import": "./dist/ingest/surge.mjs",
+      "require": "./dist/ingest/surge.js",
+      "default": "./dist/ingest/surge.js"
+    },
     "./writer": {
       "types": "./dist/writer.d.ts",
       "import": "./dist/writer.mjs",

@@ -1,7 +1,12 @@
 import path from 'node:path';
+import { isMainThread } from 'node:worker_threads';
 import type { RuleIR } from 'split-tunnel/ir';
 import { writeRuleIR } from 'split-tunnel/writer';
+import { not } from 'foxts/guard';
 
+import { SpanCategory } from '../../trace';
+import type { Span } from '../../trace';
+import { getBuildWorkerFarm } from '../build-worker-farm';
 import type { BaseWriteStrategy } from '../writing-strategy/base';
 import { AdGuardHome } from '../writing-strategy/adguardhome';
 import { ClashClassicRuleSet, ClashDomainSet, ClashIPSet } from '../writing-strategy/clash';
@@ -9,6 +14,14 @@ import { LegacyClashPremiumClassicRuleSet } from '../writing-strategy/legacy-cla
 import { SingboxSource } from '../writing-strategy/singbox';
 import { SurfboardRuleSet } from '../writing-strategy/surfboard';
 import { SurgeDomainSet, SurgeMitmSgmodule, SurgeRuleSet } from '../writing-strategy/surge';
+
+/**
+ * Below this many dumped domain entries, formatting + hashing + writing inline is
+ * cheaper than a worker round trip (and avoids tiny outputs queueing behind big
+ * jobs in the farm). Today only the reject domainsets / adguardhome outputs cross
+ * this threshold.
+ */
+const OUTPUT_WORKER_THRESHOLD = 20000;
 
 /**
  * Write a RuleIR snapshot into strategies. This is the extracted body
@@ -79,4 +92,69 @@ export interface OutputWorkerPayload {
   dateMs: number,
   strategies: StrategyDescriptor[],
   data: RuleIR
+}
+
+export interface OutputRuleIROptions {
+  id: string,
+  title: string,
+  description: string[],
+  date: Date,
+  data: RuleIR,
+  strategies: BaseWriteStrategy[]
+}
+
+export function outputRuleIR(span: Span, options: OutputRuleIROptions): Promise<unknown> {
+  const { id, title, description, date, data, strategies } = options;
+
+  if (strategies.filter(not(false)).length === 0) {
+    throw new Error('No strategies to write ' + id);
+  }
+
+  // Big outputs offload everything from punycode to the write onto a worker
+  // thread: the payload crosses in a few ms (flat string arrays structured-clone
+  // cheaply), the main-thread event loop stays free, and the worker writes
+  // synchronously so no completion ever waits on a busy main thread.
+  //
+  // Only worth doing from the main thread -- tasks that already run entirely on
+  // a worker (build-microsoft-cdn, build-cdn-download-conf) are not contending
+  // with anything, and must not spawn a nested worker farm.
+  if (isMainThread && data.domains.length >= OUTPUT_WORKER_THRESHOLD) {
+    const payload: OutputWorkerPayload = {
+      id,
+      title,
+      description,
+      dateMs: date.getTime(),
+      strategies: strategies.map(serializeStrategy),
+      data
+    };
+
+    return span.traceWorkerChild(
+      'write via output worker',
+      rawSpan => getBuildWorkerFarm().writeOutput(rawSpan, payload)
+    );
+  }
+
+  span.traceChildSync('write to strategies', () => writeDataToStrategies(data, strategies), SpanCategory.Compute);
+
+  return span.traceChildAsync('output to disk', (childSpan) => {
+    const promises: Array<Promise<void>> = [];
+
+    for (let i = 0, len = strategies.length; i < len; i++) {
+      const strategy = strategies[i];
+      const filePath = resolveStrategyOutputPath(strategy, id);
+
+      promises.push(
+        childSpan.traceChildAsync('write ' + strategy.name, (strategySpan) => Promise.resolve(
+          // Already off the main thread: block on the write instead of handing
+          // the completion back through libuv.
+          isMainThread
+            ? strategy.output(strategySpan, title, description, date, filePath)
+            : strategy.outputInWorker(strategySpan, title, description, date, filePath)
+        // self time here is banner + content hash; compare / writing are traced as children
+        ), SpanCategory.Compute)
+      );
+    }
+
+    return Promise.all(promises);
+  });
 }

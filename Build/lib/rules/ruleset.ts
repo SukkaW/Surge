@@ -8,15 +8,13 @@ import { FileOutput } from './base';
 
 export class RulesetOutput extends FileOutput {
   constructor(span: Span, id: string, type: 'non_ip' | 'ip') {
-    super(span, id);
-
-    this.strategies = [
+    super(span, id, [
       new SurgeRuleSet(type),
       new ClashClassicRuleSet(type),
       new LegacyClashPremiumClassicRuleSet(type),
       new SurfboardRuleSet(type),
       new SingboxSource(type)
-    ];
+    ]);
   }
 }
 
@@ -27,11 +25,9 @@ export class SurgeOnlyRulesetOutput extends FileOutput {
     type: 'non_ip' | 'ip' | (string & {}),
     overrideOutputDir?: string
   ) {
-    super(span, id);
-
-    this.strategies = [
+    super(span, id, [
       new SurgeRuleSet(type, overrideOutputDir)
-    ];
+    ]);
   }
 }
 
@@ -42,25 +38,8 @@ export class MihomoNameserverPolicyOutput extends FileOutput {
     type: 'non_ip' | (string & {}),
     overrideOutputDir?: string
   ) {
-    super(span, id);
-
-    this.strategies = [
+    super(span, id, [
       new ClashClassicRuleSet(type, overrideOutputDir)
-    ];
-  }
-}
-
-export class ClashOnlyRulesetOutput extends FileOutput {
-  constructor(
-    span: Span,
-    id: string,
-    type: 'non_ip' | 'ip'
-  ) {
-    super(span, id);
-
-    this.strategies = [
-      new ClashClassicRuleSet(type),
-      new LegacyClashPremiumClassicRuleSet(type)
-    ];
+    ]);
   }
 }
