@@ -1,8 +1,8 @@
 // @ts-check
-import { RuleBuilder } from 'split-tunnel/ir';
+import { RuleSet } from 'split-tunnel';
 import { SpanCategory, task } from './trace';
 import { SHARED_DESCRIPTION } from './constants/description';
-import { writeRuleset } from './lib/rules/output';
+import { compareAndWriteFile, output } from './lib/rules/output';
 import { $$fetch } from './lib/fetch-retry';
 import { createReadlineInterfaceFromResponse } from './lib/fetch-text-by-line';
 import { fastIpVersion } from 'foxts/fast-ip-version';
@@ -57,11 +57,13 @@ const buildTelegramCIDR = task(require.main === module, 'build-telegram-cidr')(a
     ' - https://core.telegram.org/resources/cidr.txt'
   ];
 
-  const builder = new RuleBuilder()
-    .bulkAddCidr4(ipcidr, true)
-    .bulkAddCidr6(ipcidr6, true);
+  const out = output(span);
+  const rules = new RuleSet();
+  rules.noResolve
+    .addCidr4(ipcidr)
+    .addCidr6(ipcidr6);
 
-  return writeRuleset(span, 'telegram', 'ip', builder, {
+  return out('ip/telegram').write(rules.compile(), {
     title: 'Sukka\'s Ruleset - Telegram IP CIDR',
     description,
     // date, // With extra data source, we no longer use last-modified for file date
@@ -85,7 +87,6 @@ import type { Span } from './trace';
 import { mtprotoAuthKeyStore } from './lib/mtproto-auth-key-store';
 
 import { OUTPUT_INTERNAL_DIR } from './constants/dir';
-import { compareAndWriteFile } from './lib/create-file';
 import {
   mergeFallbackEndpoints,
   normalizeTelegramConfig,

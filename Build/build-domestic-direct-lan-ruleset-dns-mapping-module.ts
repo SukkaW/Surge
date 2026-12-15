@@ -4,19 +4,19 @@ import { DOMESTICS, DOH_BOOTSTRAP, AdGuardHomeDNSMapping } from '../Source/non_i
 import { DIRECTS, HOSTS, LAN } from '../Source/non_ip/direct';
 import type { DNSMapping } from '../Source/non_ip/direct';
 import { fetchRemoteTextLines, readFileIntoProcessedArray } from './lib/fetch-text-by-line';
-import { compareAndWriteFile } from './lib/create-file';
 import { SpanCategory, task } from './trace';
 import type { Span } from './trace';
 import { SHARED_DESCRIPTION } from './constants/description';
 import { once } from 'foxts/once';
 import * as yaml from 'yaml';
 import { appendArrayInPlace } from 'foxts/append-array-in-place';
-import { RuleBuilder } from 'split-tunnel/ir';
-import { ingestSurgeRuleset } from 'split-tunnel/ingest/surge';
-import { ClashClassicRuleSetWriter } from 'split-tunnel/writer/clash';
-import { SurgeRuleSetWriter } from 'split-tunnel/writer/surge';
+import { RuleSet } from 'split-tunnel';
+import { writeFile } from 'split-tunnel/fs';
+import { mihomo } from 'split-tunnel/mihomo';
+import { surge } from 'split-tunnel/surge';
+import { surgeRuleset } from './lib/ingest-surge';
 import { OUTPUT_INTERNAL_DIR, OUTPUT_MODULES_DIR, OUTPUT_MODULES_RULES_DIR, SOURCE_DIR } from './constants/dir';
-import { seedMarker, writeRuleset, writeTargets } from './lib/rules/output';
+import { compareAndWriteFile, logWriteResults, output } from './lib/rules/output';
 import { $$fetch } from './lib/fetch-retry';
 
 export function createGetDnsMappingRule(allowWildcard: boolean) {
@@ -94,20 +94,14 @@ export const buildDomesticRuleset = task(require.main === module, __filename)(as
 
   const dataset: Array<[name: string, mapping: DNSMapping]> = ([DOH_BOOTSTRAP, DOMESTICS, DIRECTS, LAN, HOSTS] as const).flatMap(Object.entries);
 
-  const domesticsBuilder = new RuleBuilder();
-  ingestSurgeRuleset(domesticsBuilder, domestics);
-
-  const domesticCdnBuilder = new RuleBuilder();
-  ingestSurgeRuleset(domesticCdnBuilder, domesticCdn);
-
-  const directsBuilder = new RuleBuilder();
-  ingestSurgeRuleset(directsBuilder, directs);
-
-  const lansBuilder = new RuleBuilder();
-  ingestSurgeRuleset(lansBuilder, lans);
+  const out = output(span);
+  const domesticsIR = new RuleSet().ingest(surgeRuleset(domestics)).compile();
+  const domesticCdnIR = new RuleSet().ingest(surgeRuleset(domesticCdn)).compile();
+  const directsIR = new RuleSet().ingest(surgeRuleset(directs)).compile();
+  const lansIR = new RuleSet().ingest(surgeRuleset(lans)).compile();
 
   return Promise.all([
-    writeRuleset(span, 'domestic', 'non_ip', domesticsBuilder, {
+    out('non_ip/domestic').write(domesticsIR, {
       title: 'Sukka\'s Ruleset - Domestic Domains',
       description: [
         ...SHARED_DESCRIPTION,
@@ -115,7 +109,7 @@ export const buildDomesticRuleset = task(require.main === module, __filename)(as
         'This file contains known addresses that are avaliable in the Mainland China.'
       ]
     }),
-    writeRuleset(span, 'domestic_cdn', 'non_ip', domesticCdnBuilder, {
+    out('non_ip/domestic_cdn').write(domesticCdnIR, {
       title: 'Sukka\'s Ruleset - Domestic CDN Domains',
       description: [
         ...SHARED_DESCRIPTION,
@@ -124,7 +118,7 @@ export const buildDomesticRuleset = task(require.main === module, __filename)(as
         'All entries are included in the domestic ruleset as well.'
       ]
     }),
-    writeRuleset(span, 'direct', 'non_ip', directsBuilder, {
+    out('non_ip/direct').write(directsIR, {
       title: 'Sukka\'s Ruleset - Direct Rules',
       description: [
         ...SHARED_DESCRIPTION,
@@ -132,7 +126,7 @@ export const buildDomesticRuleset = task(require.main === module, __filename)(as
         'This file contains domains and process that should not be proxied.'
       ]
     }),
-    writeRuleset(span, 'lan', 'non_ip', lansBuilder, {
+    out('non_ip/lan').write(lansIR, {
       title: 'Sukka\'s Ruleset - LAN',
       description: [
         ...SHARED_DESCRIPTION,
@@ -148,7 +142,7 @@ export const buildDomesticRuleset = task(require.main === module, __filename)(as
       }
 
       const id = name.toLowerCase();
-      const builder = new RuleBuilder();
+      const rules = new RuleSet();
 
       domains.forEach((domain) => {
         const isWildcard = domain.includes('*') || domain.includes('?');
@@ -156,44 +150,37 @@ export const buildDomesticRuleset = task(require.main === module, __filename)(as
           case '$': {
             const d = domain.slice(1);
             if (isWildcard) {
-              builder.addDomainWildcard(d);
+              rules.addDomainWildcard(d);
             } else {
-              builder.addDomain(d);
+              rules.addDomain(d);
             }
             break;
           }
           case '+': {
             const d = domain.slice(1);
             if (isWildcard) {
-              builder.addDomainWildcard(`*.${d}`);
+              rules.addDomainWildcard(`*.${d}`);
             } else {
-              builder.addDomainSuffix(d);
+              rules.addDomainSuffix(d);
             }
             break;
           }
           default:
             if (isWildcard) {
-              builder.addDomainWildcard(domain);
-              builder.addDomainWildcard(`*.${domain}`);
+              rules.addDomainWildcard(domain);
+              rules.addDomainWildcard(`*.${domain}`);
             } else {
-              builder.addDomainSuffix(domain);
+              rules.addDomainSuffix(domain);
             }
             break;
         }
       });
 
-      const ir = builder.toIR();
+      const ir = rules.compile();
 
-      return Promise.all([
-        writeTargets(
-          span,
-          id,
-          ir,
-          [{
-            writer: seedMarker(new SurgeRuleSetWriter()),
-            filePath: path.join(OUTPUT_MODULES_RULES_DIR, 'sukka_local_dns_mapping', `${id}.conf`)
-          }],
-          {
+      return span.traceChildAsync('RuleOutput#' + id, async () => {
+        const results = await Promise.all([
+          writeFile(path.join(OUTPUT_MODULES_RULES_DIR, 'sukka_local_dns_mapping', `${id}.conf`), surge.ruleset(ir, {
             title: `Sukka's Ruleset - Local DNS Mapping (${name})`,
             description: [
               ...SHARED_DESCRIPTION,
@@ -201,17 +188,8 @@ export const buildDomesticRuleset = task(require.main === module, __filename)(as
               'This is an internal rule that is only referenced by sukka_local_dns_mapping.sgmodule',
               'Do not use this file in your Rule section, all entries are included in non_ip/domestic.conf already.'
             ]
-          }
-        ),
-        writeTargets(
-          span,
-          id,
-          ir,
-          [{
-            writer: seedMarker(new ClashClassicRuleSetWriter()),
-            filePath: path.join(OUTPUT_INTERNAL_DIR, 'mihomo_nameserver_policy', `${id}.txt`)
-          }],
-          {
+          })),
+          writeFile(path.join(OUTPUT_INTERNAL_DIR, 'mihomo_nameserver_policy', `${id}.txt`), mihomo.classical(ir, {
             title: `Sukka's Ruleset - Local DNS Mapping for Mihomo NameServer Policy (${name})`,
             description: [
               ...SHARED_DESCRIPTION,
@@ -220,9 +198,10 @@ export const buildDomesticRuleset = task(require.main === module, __filename)(as
               'is similar to the RULE-SET referenced by sukka_local_dns_mapping.sgmodule.',
               'Do not use this file in your Rule section, all entries are included in non_ip/domestic.conf already.'
             ]
-          }
-        )
-      ]);
+          }))
+        ]);
+        logWriteResults(results);
+      });
     }),
 
     compareAndWriteFile(
@@ -422,7 +401,7 @@ async function buildLANCacheRuleset(span: Span) {
     )
   ).flat();
 
-  const builder = new RuleBuilder();
+  const rules = new RuleSet();
 
   for (let i = 0, len = allDomains.length; i < len; i++) {
     const domain = allDomains[i];
@@ -430,31 +409,24 @@ async function buildLANCacheRuleset(span: Span) {
     if (domain.includes('*')) {
       // If only *. prefix is used, we can convert it to DOMAIN-SUFFIX
       if (domain.startsWith('*.') && !domain.slice(2).includes('*')) {
-        builder.addDomainSuffix(domain.slice(2));
+        rules.addDomainSuffix(domain.slice(2));
         continue;
       }
 
-      builder.addDomainWildcard(domain);
+      rules.addDomainWildcard(domain);
       continue;
     }
 
-    builder.addDomain(domain);
+    rules.addDomain(domain);
   }
-
-  const ir = builder.toIR();
 
   childSpan.stop();
 
-  return Promise.all([
-    writeTargets(
-      span,
-      'lancache',
-      ir,
-      [{
-        writer: seedMarker(new SurgeRuleSetWriter()),
-        filePath: path.join(OUTPUT_MODULES_RULES_DIR, 'sukka_local_dns_mapping', 'lancache.conf')
-      }],
-      {
+  const ir = rules.compile();
+
+  return span.traceChildAsync('RuleOutput#lancache', async () => {
+    const results = await Promise.all([
+      writeFile(path.join(OUTPUT_MODULES_RULES_DIR, 'sukka_local_dns_mapping', 'lancache.conf'), surge.ruleset(ir, {
         title: 'Sukka\'s Ruleset - Local DNS Mapping (lancache)',
         description: [
           ...SHARED_DESCRIPTION,
@@ -462,17 +434,8 @@ async function buildLANCacheRuleset(span: Span) {
           'This is an internal rule that is only referenced by sukka_local_dns_mapping.sgmodule',
           'Do not use this file in your Rule section.'
         ]
-      }
-    ),
-    writeTargets(
-      span,
-      'lancache',
-      ir,
-      [{
-        writer: seedMarker(new ClashClassicRuleSetWriter()),
-        filePath: path.join(OUTPUT_INTERNAL_DIR, 'mihomo_nameserver_policy', 'lancache.txt')
-      }],
-      {
+      })),
+      writeFile(path.join(OUTPUT_INTERNAL_DIR, 'mihomo_nameserver_policy', 'lancache.txt'), mihomo.classical(ir, {
         title: 'Sukka\'s Ruleset - Local DNS Mapping for Mihomo NameServer Policy (lancache)',
         description: [
           ...SHARED_DESCRIPTION,
@@ -481,7 +444,8 @@ async function buildLANCacheRuleset(span: Span) {
           'is similar to the RULE-SET referenced by sukka_local_dns_mapping.sgmodule.',
           'Do not use this file in your Rule section.'
         ]
-      }
-    )
-  ]);
+      }))
+    ]);
+    logWriteResults(results);
+  });
 }

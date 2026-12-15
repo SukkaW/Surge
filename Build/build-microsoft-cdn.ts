@@ -1,8 +1,8 @@
 import { SpanCategory, task } from './trace';
 import { SHARED_DESCRIPTION } from './constants/description';
-import { RuleBuilder } from 'split-tunnel/ir';
-import { ingestSurgeRuleset } from 'split-tunnel/ingest/surge';
-import { writeRuleset } from './lib/rules/output';
+import { RuleSet } from 'split-tunnel';
+import { surgeRuleset } from './lib/ingest-surge';
+import { output } from './lib/rules/output';
 import { RULES, PROBE_DOMAINS, DOMAINS, DOMAIN_SUFFIXES, BLACKLIST } from './constants/microsoft-cdn';
 import { HostnameSmolTrie } from 'hntrie/smol';
 import { fetchRemoteTextByLine } from './lib/fetch-text-by-line';
@@ -29,13 +29,14 @@ export const buildMicrosoftCdn = task(require.main === module, __filename)(async
     return [domains, domainSuffixes] as [string[], string[]];
   });
 
-  const builder = new RuleBuilder();
-  ingestSurgeRuleset(builder, RULES);
-  builder
-    .bulkAddDomain(domains)
-    .bulkAddDomainSuffix(domainSuffixes);
+  const out = output(span);
+  const ir = new RuleSet()
+    .ingest(surgeRuleset(RULES))
+    .addDomain(domains)
+    .addDomainSuffix(domainSuffixes)
+    .compile();
 
-  return writeRuleset(span, 'microsoft_cdn', 'non_ip', builder, {
+  return out('non_ip/microsoft_cdn').write(ir, {
     title: 'Sukka\'s Ruleset - Microsoft CDN',
     description: [
       ...SHARED_DESCRIPTION,

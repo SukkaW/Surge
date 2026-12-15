@@ -1,12 +1,11 @@
 import path from 'node:path';
-import { RuleBuilder } from 'split-tunnel/ir';
-import { ingestSurgeDomainset } from 'split-tunnel/ingest/surge';
+import { RuleSet } from 'split-tunnel';
+import { surgeDomainset } from './lib/ingest-surge';
 import { readFileIntoProcessedArray, fetchRemoteTextByLine } from './lib/fetch-text-by-line';
 import { SpanCategory, task } from './trace';
 import { SHARED_DESCRIPTION } from './constants/description';
-import { appendArrayInPlace } from 'foxts/append-array-in-place';
 import { SOURCE_DIR } from './constants/dir';
-import { writeDomainset } from './lib/rules/output';
+import { output } from './lib/rules/output';
 import { CRASHLYTICS_WHITELIST } from './constants/reject-data-source';
 import { HostnameTrie } from 'hntrie';
 import { $$fetch } from './lib/fetch-retry';
@@ -89,21 +88,19 @@ export const buildCdnDownloadConf = task(require.main === module, __filename)(as
   ]);
 
   // Move S3 domains to download domain set, since S3 files may be large
-  appendArrayInPlace(downloadDomainSet, S3OSSDomains);
-  appendArrayInPlace(downloadDomainSet, steamDomainSet);
-
+  const out = output(span);
   // we have whitelisted the crashlytics domain, and we also want to put it in CDN policy
-  appendArrayInPlace(cdnDomainsList, CRASHLYTICS_WHITELIST);
-
-  const cdnBuilder = new RuleBuilder();
-  ingestSurgeDomainset(cdnBuilder, cdnDomainsList);
-  cdnBuilder.bulkAddDomainSuffix(IPFSDomains);
-
-  const downloadBuilder = new RuleBuilder();
-  ingestSurgeDomainset(downloadBuilder, downloadDomainSet);
+  const cdn = new RuleSet()
+    .ingest(surgeDomainset(cdnDomainsList))
+    .ingest(surgeDomainset(CRASHLYTICS_WHITELIST))
+    .addDomainSuffix(IPFSDomains);
+  const download = new RuleSet()
+    .ingest(surgeDomainset(downloadDomainSet))
+    .ingest(surgeDomainset(S3OSSDomains))
+    .ingest(surgeDomainset(steamDomainSet));
 
   return Promise.all([
-    writeDomainset(span, 'cdn', cdnBuilder, {
+    out('domainset/cdn').write(cdn.compile(), {
       title: 'Sukka\'s Ruleset - CDN Domains',
       description: [
         ...SHARED_DESCRIPTION,
@@ -112,7 +109,7 @@ export const buildCdnDownloadConf = task(require.main === module, __filename)(as
       ]
     }),
 
-    writeDomainset(span, 'download', downloadBuilder, {
+    out('domainset/download').write(download.compile(), {
       title: 'Sukka\'s Ruleset - Large Files Hosting Domains',
       description: [
         ...SHARED_DESCRIPTION,

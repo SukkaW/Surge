@@ -1,12 +1,12 @@
 import path from 'node:path';
 import { fastIpVersion } from 'foxts/fast-ip-version';
-import { RuleBuilder } from 'split-tunnel/ir';
-import { ingestSurgeRuleset } from 'split-tunnel/ingest/surge';
+import { RuleSet } from 'split-tunnel';
+import { surgeRuleset } from './lib/ingest-surge';
 import { SHARED_DESCRIPTION } from './constants/description';
 import { SOURCE_DIR } from './constants/dir';
 import { $$fetch } from './lib/fetch-retry';
 import { readFileIntoProcessedArray } from './lib/fetch-text-by-line';
-import { writeRuleset } from './lib/rules/output';
+import { output } from './lib/rules/output';
 import { SpanCategory, task } from './trace';
 
 const OPENAI_VOICE_IP_URL = 'https://openai.com/chatgpt-voice.json';
@@ -79,13 +79,13 @@ export const buildAICIDR = task(require.main === module, __filename)(async (span
     localAIIPRulesetPromise
   ]);
 
-  const builder = new RuleBuilder();
-  ingestSurgeRuleset(builder, localRules);
-  builder
-    .bulkAddCidr4(cidr4, true)
-    .bulkAddCidr6(cidr6, true);
+  const out = output(span);
+  const rules = new RuleSet().ingest(surgeRuleset(localRules));
+  rules.noResolve
+    .addCidr4(cidr4)
+    .addCidr6(cidr6);
 
-  return writeRuleset(span, 'ai', 'ip', builder, {
+  return out('ip/ai').write(rules.compile(), {
     title: 'Sukka\'s Ruleset - AI IP CIDR',
     description: [
       ...SHARED_DESCRIPTION,

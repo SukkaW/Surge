@@ -1,5 +1,5 @@
 import { OUTPUT_CLASH_DIR, OUTPUT_SURGE_DIR, PUBLIC_DIR } from './constants/dir';
-import { compareAndWriteFile } from './lib/create-file';
+import { compareAndWriteFile } from './lib/rules/output';
 import { SpanCategory, task } from './trace';
 import path from 'node:path';
 import fsp from 'node:fs/promises';
@@ -16,6 +16,7 @@ const REMOVED_FILES = [
   'Internal/chnroutes.txt',
   'List/internal/appprofile.php',
   'Clash/domainset/steam.txt',
+  'Clash/domainset/clash_fake_ip_filter.txt',
   'Clash/non_ip/clash_fake_ip_filter.txt',
   'sing-box/domainset/steam.json',
   'Modules/sukka_unlock_abema.sgmodule',

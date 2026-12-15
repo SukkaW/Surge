@@ -1,14 +1,15 @@
 import path from 'node:path';
 import { task } from './trace';
-import { compareAndWriteFile } from './lib/create-file';
+import { compareAndWriteFile } from './lib/rules/output';
 import { DIRECTS, LAN } from '../Source/non_ip/direct';
 import type { DNSMapping } from '../Source/non_ip/direct';
 import { DOMESTICS, DOH_BOOTSTRAP } from '../Source/non_ip/domestic';
 import * as yaml from 'yaml';
 import { OUTPUT_INTERNAL_DIR, OUTPUT_MODULES_DIR } from './constants/dir';
 import { appendArrayInPlace } from 'foxts/append-array-in-place';
-import { RuleBuilder } from 'split-tunnel/ir';
-import { ingestSurgeRuleset } from 'split-tunnel/ingest/surge';
+import { RuleSet } from 'split-tunnel';
+import { mihomo } from 'split-tunnel/mihomo';
+import { surgeRuleset } from './lib/ingest-surge';
 import { createGetDnsMappingRule } from './build-domestic-direct-lan-ruleset-dns-mapping-module';
 
 const HOSTNAMES = [
@@ -48,7 +49,7 @@ const HOSTNAMES = [
 
 export const buildAlwaysRealIPModule = task(require.main === module, __filename)(async (span) => {
   const surge: string[] = [];
-  const clashFakeIpFilter = new RuleBuilder();
+  const clashFakeIpFilter = new RuleSet();
 
   // Intranet, Router Setup, and mant more
   const dataset = [DIRECTS, LAN, DOMESTICS, DOH_BOOTSTRAP].reduce<DNSMapping[]>((acc, item) => {
@@ -65,8 +66,13 @@ export const buildAlwaysRealIPModule = task(require.main === module, __filename)
 
   for (let i = 0, len = dataset.length; i < len; i++) {
     const { domains } = dataset[i];
-    ingestSurgeRuleset(clashFakeIpFilter, domains.flatMap(getDnsMappingRuleWithoutWildcard));
+    clashFakeIpFilter.ingest(surgeRuleset(domains.flatMap(getDnsMappingRuleWithoutWildcard)));
   }
+
+  const clashFakeIpFilterArtifact = mihomo.domainset(clashFakeIpFilter.compile());
+  const clashFakeIpFilterEntries = clashFakeIpFilterArtifact.content
+    ? clashFakeIpFilterArtifact.content.trimEnd().split('\n').filter(Boolean)
+    : [];
 
   return Promise.all([
     compareAndWriteFile(
@@ -86,17 +92,7 @@ export const buildAlwaysRealIPModule = task(require.main === module, __filename)
         {
           dns: {
             'fake-ip-filter': appendArrayInPlace(
-              /** clash */
-              dataset.flatMap(({ domains }) => domains.map((domain) => {
-                switch (domain[0]) {
-                  case '$':
-                    return domain.slice(1);
-                  case '+':
-                    return '+.' + domain.slice(1);
-                  default:
-                    return domain;
-                }
-              })),
+              clashFakeIpFilterEntries,
               HOSTNAMES
             )
           }

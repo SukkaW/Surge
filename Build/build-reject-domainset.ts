@@ -13,11 +13,13 @@ import { SpanCategory, task } from './trace';
 import { SHARED_DESCRIPTION } from './constants/description';
 
 import { addArrayElementsToSet } from 'foxts/add-array-elements-to-set';
-import { RuleBuilder } from 'split-tunnel/ir';
-import { ingestSurgeDomainset, ingestSurgeRuleset } from 'split-tunnel/ingest/surge';
+
+import { RuleSet } from 'split-tunnel';
+import { surgeDomainset, surgeRuleset } from './lib/ingest-surge';
+
 import { OUTPUT_INTERNAL_DIR, SOURCE_DIR } from './constants/dir';
 import { getBuildWorkerFarm } from './lib/build-worker-farm';
-import { writeAdGuardHome, writeDomainset, writeRuleset } from './lib/rules/output';
+import { output, writeAdGuardHome } from './lib/rules/output';
 import { fetchAssets } from './lib/fetch-assets';
 import { AUGUST_ASN, HUIZE_ASN } from '../Source/ip/badboy_asn';
 
@@ -32,30 +34,30 @@ export const buildRejectDomainSet = task(require.main === module, __filename)(as
   // lib/worker-transfer.bench.ts). The farm is shared with the rest of the build
   // and ended by whoever booted it (index.ts, or process exit in standalone runs).
   const rejectWorker = getBuildWorkerFarm();
-  const rejectDomainset = new RuleBuilder();
+  const rejectDomainset = new RuleSet();
   const rejectDomainsetSources: string[] = [
     ...HOSTS.map(host => host[0]),
     ...DOMAIN_LISTS.map(domainList => domainList[0])
   ];
 
-  const rejectExtraDomainset = new RuleBuilder();
+  const rejectExtraDomainset = new RuleSet();
   const rejectExtraDomainsetSources: string[] = [
     ...HOSTS_EXTRA.map(host => host[0]),
     ...DOMAIN_LISTS_EXTRA.map(domainList => domainList[0])
   ];
 
-  const rejectPhisingDomainset = new RuleBuilder();
+  const rejectPhisingDomainset = new RuleSet();
   const rejectPhisingDomainsetSources: string[] = [
     ...PHISHING_HOSTS_EXTRA.map(host => host[0]),
     ...PHISHING_DOMAIN_LISTS_EXTRA.map(domainList => domainList[0])
   ];
 
-  const rejectNonIpRuleset = new RuleBuilder();
+  const rejectNonIpRuleset = new RuleSet();
   const rejectNonIpRulesetSources: string[] = [];
 
-  const rejectIP = new RuleBuilder()
-    .bulkAddIpAsn(AUGUST_ASN)
-    .bulkAddIpAsn(HUIZE_ASN);
+  const rejectIP = new RuleSet()
+    .addIpAsn(AUGUST_ASN)
+    .addIpAsn(HUIZE_ASN);
   const rejectIPSources: string[] = [
     'https://github.com/felixonmars/dnsmasq-china-list',
     'https://github.com/curbengh/botnet-filter'
@@ -67,11 +69,21 @@ export const buildRejectDomainSet = task(require.main === module, __filename)(as
   const readLocalMyRejectPromise = readFileIntoProcessedArray(path.join(SOURCE_DIR, 'non_ip/my_reject.conf'));
 
   /** Whitelists */
-  const filterRuleWhitelistDomainSets = new Set(PREDEFINED_WHITELIST);
+  const filterRuleWhitelistDomains = new Set<string>();
+  const filterRuleWhitelistDomainSuffixes = new Set<string>();
   const filterRuleWhiteKeywords = new Set<string>();
 
+  for (let i = 0, len = PREDEFINED_WHITELIST.length; i < len; i++) {
+    const entry = PREDEFINED_WHITELIST[i];
+    if (entry.charCodeAt(0) === 46 /* '.' */) {
+      filterRuleWhitelistDomainSuffixes.add(entry.slice(1));
+    } else {
+      filterRuleWhitelistDomains.add(entry);
+    }
+  }
+
   const mergeAdGuardFilter = (
-    domainsetBuilder: RuleBuilder,
+    domainsetCollector: RuleSet,
     domainsetSources: string[],
     {
       filterRulesUrl,
@@ -81,30 +93,30 @@ export const buildRejectDomainSet = task(require.main === module, __filename)(as
       whiteKeyword, blackKeyword
     }: ProcessFilterRulesResult
   ) => {
-    addArrayElementsToSet(filterRuleWhitelistDomainSets, whiteDomains);
-    addArrayElementsToSet(filterRuleWhitelistDomainSets, whiteDomainSuffixes, suffix => '.' + suffix);
+    addArrayElementsToSet(filterRuleWhitelistDomains, whiteDomains);
+    addArrayElementsToSet(filterRuleWhitelistDomainSuffixes, whiteDomainSuffixes);
 
     addArrayElementsToSet(filterRuleWhiteKeywords, whiteKeyword);
 
-    domainsetBuilder.bulkAddDomain(blackDomains);
-    domainsetBuilder.bulkAddDomainSuffix(blackDomainSuffixes);
-
-    domainsetBuilder.bulkAddDomainKeyword(blackKeyword);
+    domainsetCollector
+      .addDomain(blackDomains)
+      .addDomainSuffix(blackDomainSuffixes)
+      .addDomainKeyword(blackKeyword);
 
     domainsetSources.push(filterRulesUrl);
 
-    rejectNonIpRuleset.bulkAddDomainWildcard(blackWildcard);
+    rejectNonIpRuleset.addDomainWildcard(blackWildcard);
     rejectNonIpRulesetSources.push(filterRulesUrl);
 
-    rejectIP.bulkAddCidr(blackIPs, false);
+    rejectIP.addCidr(blackIPs);
     rejectIPSources.push(filterRulesUrl);
   };
 
   const mergeAdGuardWhitelistFilter = ({ whiteDomains, whiteDomainSuffixes, blackDomains, blackDomainSuffixes, whiteKeyword, blackKeyword }: ProcessFilterRulesResult) => {
-    addArrayElementsToSet(filterRuleWhitelistDomainSets, whiteDomains);
-    addArrayElementsToSet(filterRuleWhitelistDomainSets, whiteDomainSuffixes, suffix => '.' + suffix);
-    addArrayElementsToSet(filterRuleWhitelistDomainSets, blackDomains);
-    addArrayElementsToSet(filterRuleWhitelistDomainSets, blackDomainSuffixes, suffix => '.' + suffix);
+    addArrayElementsToSet(filterRuleWhitelistDomains, whiteDomains);
+    addArrayElementsToSet(filterRuleWhitelistDomainSuffixes, whiteDomainSuffixes);
+    addArrayElementsToSet(filterRuleWhitelistDomains, blackDomains);
+    addArrayElementsToSet(filterRuleWhitelistDomainSuffixes, blackDomainSuffixes);
     addArrayElementsToSet(filterRuleWhiteKeywords, whiteKeyword);
     addArrayElementsToSet(filterRuleWhiteKeywords, blackKeyword);
   };
@@ -133,10 +145,8 @@ export const buildRejectDomainSet = task(require.main === module, __filename)(as
             for (let i = 0, len = arr.length; i < len; i++) {
               const line = arr[i];
               if (line.startsWith('bogus-nxdomain=')) {
-                rejectIP.addCidr(
-                  line.slice(15).trim(),
-                  false // bogus nxdomain needs to be blocked even after resolved
-                );
+                // bogus nxdomain needs to be blocked even after resolved
+                rejectIP.addCidr(line.slice(15).trim());
               }
             }
             // return arr;
@@ -151,33 +161,34 @@ export const buildRejectDomainSet = task(require.main === module, __filename)(as
         // Collect DOMAIN, DOMAIN-SUFFIX, and DOMAIN-KEYWORD from non_ip/reject.conf for deduplication
         // DOMAIN-WILDCARD is not really useful for deduplication, it is only included in AdGuardHome output
         // It is faster to add base than add others first then whitelist
-        ingestSurgeRuleset(rejectDomainset, localRejectRuleset);
-        ingestSurgeRuleset(rejectExtraDomainset, localRejectRuleset);
-        ingestSurgeRuleset(rejectPhisingDomainset, localRejectRuleset);
+        const localRules = surgeRuleset(localRejectRuleset);
+        const localDomains = surgeDomainset(localRejectDomainset);
 
-        ingestSurgeRuleset(rejectNonIpRuleset, localRejectRuleset);
+        rejectDomainset.ingest(localRules).ingest(localDomains);
+        rejectExtraDomainset
+          .ingest(localRules)
+          .ingest(localDomains)
+          .ingest(surgeDomainset(localRejectExtraDomainset));
+        rejectPhisingDomainset
+          .ingest(localRules)
+          .ingest(localDomains)
+          .ingest(surgeDomainset(phishingDomains));
 
-        ingestSurgeDomainset(rejectDomainset, localRejectDomainset);
-        ingestSurgeDomainset(rejectExtraDomainset, localRejectDomainset);
-        ingestSurgeDomainset(rejectPhisingDomainset, localRejectDomainset);
+        rejectNonIpRuleset.ingest(localRules);
 
-        ingestSurgeDomainset(rejectExtraDomainset, localRejectExtraDomainset);
-
-        ingestSurgeRuleset(rejectIP, localRejectIpList);
-
-        ingestSurgeDomainset(rejectPhisingDomainset, phishingDomains);
+        rejectIP.ingest(surgeRuleset(localRejectIpList));
 
         for (let i = 0, len = sources.hosts.length; i < len; i++) {
-          ingestSurgeDomainset(rejectDomainset, sources.hosts[i]);
+          rejectDomainset.ingest(surgeDomainset(sources.hosts[i]));
         }
         for (let i = 0, len = sources.domainLists.length; i < len; i++) {
-          ingestSurgeDomainset(rejectDomainset, sources.domainLists[i]);
+          rejectDomainset.ingest(surgeDomainset(sources.domainLists[i]));
         }
         for (let i = 0, len = sources.hostsExtra.length; i < len; i++) {
-          ingestSurgeDomainset(rejectExtraDomainset, sources.hostsExtra[i]);
+          rejectExtraDomainset.ingest(surgeDomainset(sources.hostsExtra[i]));
         }
         for (let i = 0, len = sources.domainListsExtra.length; i < len; i++) {
-          ingestSurgeDomainset(rejectExtraDomainset, sources.domainListsExtra[i]);
+          rejectExtraDomainset.ingest(surgeDomainset(sources.domainListsExtra[i]));
         }
 
         for (let i = 0, len = sources.adguardFilters.length; i < len; i++) {
@@ -199,48 +210,48 @@ export const buildRejectDomainSet = task(require.main === module, __filename)(as
     process.exit(1);
   }
 
-  ENFORCED_BLACKLIST_FROM_WHITELIST.forEach(domain => {
-    filterRuleWhitelistDomainSets.delete(domain);
-  });
-
-  // whitelist
-  span.traceChild('whitelist', SpanCategory.Compute).traceSyncFn(() => {
-    for (const domain of filterRuleWhitelistDomainSets) {
-      rejectDomainset.whitelistDomain(domain);
-      rejectExtraDomainset.whitelistDomain(domain);
-      rejectPhisingDomainset.whitelistDomain(domain);
-
-      // DON'T Whitelist reject non_ip ruleset, we are force blocking thingshere
-      // rejectNonIpRuleset.whitelistDomain(domain);
+  for (let i = 0, len = ENFORCED_BLACKLIST_FROM_WHITELIST.length; i < len; i++) {
+    const entry = ENFORCED_BLACKLIST_FROM_WHITELIST[i];
+    if (entry.charCodeAt(0) === 46 /* '.' */) {
+      filterRuleWhitelistDomainSuffixes.delete(entry.slice(1));
+    } else {
+      filterRuleWhitelistDomains.delete(entry);
     }
+  }
 
-    // we use "whitelistKeyword" method, this will be used to create kwfilter internally
-    for (const keyword of filterRuleWhiteKeywords) {
-      rejectDomainset.whitelistKeyword(keyword);
-      rejectExtraDomainset.whitelistKeyword(keyword);
-      rejectPhisingDomainset.whitelistKeyword(keyword);
-      rejectNonIpRuleset.whitelistKeyword(keyword);
-    }
+  const whitelist = {
+    domains: filterRuleWhitelistDomains,
+    domainSuffixes: filterRuleWhitelistDomainSuffixes,
+    domainKeywords: filterRuleWhiteKeywords
+  };
 
-    // Deduplicate reject_extra and reject_phishing from the base reject domainset
-    rejectDomainset.domainTrie.dump((domain, includeSubdomain) => {
-      const arg = includeSubdomain ? '.' + domain : domain;
-      rejectExtraDomainset.whitelistDomain(arg);
-      rejectPhisingDomainset.whitelistDomain(arg);
-
-      // e.g. .data.microsort.com can strip waston*.event.data.microsort.com
-      // rejectNonIpRuleset.wildcardTrie.whitelist(arg);
-    });
-  });
-
-  // reject-adguardhome starts from the (whitelisted) reject trie and adds to it.
-  // Cloning (~25ms for ~135k entries) instead of sharing the trie lets its write
-  // run alongside the others instead of waiting for the reject write to finish
-  // first (~0.4s serial on CI).
-  const rejectAdGuardHome = new RuleBuilder();
-  rejectAdGuardHome.domainTrie = span.traceChildSync(
-    'clone reject trie for adguardhome',
-    () => rejectDomainset.domainTrie.clone(),
+  const [nonIpIR, baseIR, extraIR, phishingIR, rejectIpIR] = span.traceChildSync(
+    'compile reject rulesets',
+    () => {
+      // DON'T Whitelist reject non_ip ruleset domains, we are force blocking things here
+      const compiledNonIp = rejectNonIpRuleset.compile({
+        exclude: { domainKeywords: filterRuleWhiteKeywords }
+      });
+      const companion = { domainKeywords: compiledNonIp.domainKeywords };
+      const compiledBase = rejectDomainset.compile({
+        exclude: whitelist,
+        coveredBy: [companion]
+      });
+      const baseDomains = {
+        domains: compiledBase.domains,
+        domainSuffixes: compiledBase.domainSuffixes
+      };
+      const compiledExtra = rejectExtraDomainset.compile({
+        exclude: whitelist,
+        coveredBy: [baseDomains, companion]
+      });
+      const compiledPhishing = rejectPhisingDomainset.compile({
+        exclude: whitelist,
+        coveredBy: [baseDomains, companion]
+      });
+      const compiledIp = rejectIP.compile();
+      return [compiledNonIp, compiledBase, compiledExtra, compiledPhishing, compiledIp] as const;
+    },
     SpanCategory.Compute
   );
 
@@ -258,20 +269,27 @@ export const buildRejectDomainSet = task(require.main === module, __filename)(as
     readLocalMyRejectPromise
   ]);
 
-  // ingestSurgeRuleset(rejectAdGuardHome, localMyReject);
-  ingestSurgeRuleset(rejectAdGuardHome, localRejectRuleset);
-  ingestSurgeRuleset(rejectAdGuardHome, localRejectDrop);
-  ingestSurgeRuleset(rejectAdGuardHome, localRejectNoDrop);
-  ingestSurgeDomainset(rejectAdGuardHome, localRejectExtraDomainset);
+  const adGuardIR = span.traceChildSync(
+    'derive adguardhome ruleset',
+    () => RuleSet.from(baseIR)
+      .ingest(surgeRuleset(localRejectRuleset))
+      .ingest(surgeRuleset(localRejectDrop))
+      .ingest(surgeRuleset(localRejectNoDrop))
+      .ingest(surgeDomainset(localRejectExtraDomainset))
+      .compile({ exclude: { domainKeywords: filterRuleWhiteKeywords } }),
+    SpanCategory.Compute
+  );
+
+  const out = output(span);
 
   await Promise.all([
-    writeAdGuardHome(span, 'reject-adguardhome', OUTPUT_INTERNAL_DIR, rejectAdGuardHome, {
+    writeAdGuardHome(span, 'reject-adguardhome', OUTPUT_INTERNAL_DIR, adGuardIR, {
       title: 'Sukka\'s Ruleset - AdGuardHome Blocklist',
       description: [
         'The AdGuardHome ruleset supports AD blocking, tracking protection, privacy protection, anti-mining'
       ]
     }),
-    writeDomainset(span, 'reject_phishing', rejectPhisingDomainset, {
+    out('domainset/reject_phishing').write(phishingIR, {
       title: 'Sukka\'s Ruleset - Reject Phishing',
       description: [
         ...SHARED_DESCRIPTION,
@@ -280,7 +298,7 @@ export const buildRejectDomainSet = task(require.main === module, __filename)(as
       ],
       dataSources: rejectPhisingDomainsetSources
     }),
-    writeDomainset(span, 'reject', rejectDomainset, {
+    out('domainset/reject').write(baseIR, {
       title: 'Sukka\'s Ruleset - Reject Base',
       description: [
         ...SHARED_DESCRIPTION,
@@ -289,7 +307,7 @@ export const buildRejectDomainSet = task(require.main === module, __filename)(as
       ],
       dataSources: rejectDomainsetSources
     }),
-    writeDomainset(span, 'reject_extra', rejectExtraDomainset, {
+    out('domainset/reject_extra').write(extraIR, {
       title: 'Sukka\'s Ruleset - Reject Extra',
       description: [
         ...SHARED_DESCRIPTION,
@@ -298,7 +316,7 @@ export const buildRejectDomainSet = task(require.main === module, __filename)(as
       ],
       dataSources: rejectExtraDomainsetSources
     }),
-    writeRuleset(span, 'reject', 'ip', rejectIP, {
+    out('ip/reject').write(rejectIpIR, {
       title: 'Sukka\'s Ruleset - Anti Bogus Domain',
       description: [
         ...SHARED_DESCRIPTION,
@@ -307,7 +325,7 @@ export const buildRejectDomainSet = task(require.main === module, __filename)(as
       ],
       dataSources: rejectIPSources
     }),
-    writeRuleset(span, 'reject', 'non_ip', rejectNonIpRuleset, {
+    out('non_ip/reject').write(nonIpIR, {
       title: 'Sukka\'s Ruleset - Reject Non-IP',
       description: [
         ...SHARED_DESCRIPTION,
@@ -320,10 +338,11 @@ export const buildRejectDomainSet = task(require.main === module, __filename)(as
     })
   ]);
 
-  const myRejectAdGuardHome = new RuleBuilder();
-  ingestSurgeRuleset(myRejectAdGuardHome, localMyReject);
+  const myRejectIR = new RuleSet()
+    .ingest(surgeRuleset(localMyReject))
+    .compile();
 
-  await writeAdGuardHome(span, 'my-reject-adguardhome', OUTPUT_INTERNAL_DIR, myRejectAdGuardHome, {
+  await writeAdGuardHome(span, 'my-reject-adguardhome', OUTPUT_INTERNAL_DIR, myRejectIR, {
     title: 'Sukka\'s Ruleset - AdGuardHome Blocklist for Myself (Sukka)',
     description: []
   });

@@ -1,8 +1,8 @@
 import { parseFelixDnsmasqFromResp } from './lib/parse-dnsmasq';
 import { SpanCategory, task } from './trace';
 import { SHARED_DESCRIPTION } from './constants/description';
-import { RuleBuilder } from 'split-tunnel/ir';
-import { writeDomainset } from './lib/rules/output';
+import { RuleSet } from 'split-tunnel';
+import { output } from './lib/rules/output';
 import { $$fetch } from './lib/fetch-retry';
 
 const getAppleCdnDomainsPromise = $$fetch('https://raw.githubusercontent.com/felixonmars/dnsmasq-china-list/master/apple.china.conf').then(parseFelixDnsmasqFromResp);
@@ -10,12 +10,16 @@ const getAppleCdnDomainsPromise = $$fetch('https://raw.githubusercontent.com/fel
 export const buildAppleCdn = task(require.main === module, __filename)(async (span) => {
   const res: string[] = await span.traceChildPromise('get apple cdn domains', getAppleCdnDomainsPromise, SpanCategory.Network);
 
-  const builder = new RuleBuilder()
-    .bulkAddDomainSuffix(res)
-    .whitelistDomain('.apps.apple.com')
-    .whitelistDomain('.push.apple.com');
+  const out = output(span);
+  const ir = new RuleSet()
+    .addDomainSuffix(res)
+    .compile({
+      exclude: {
+        domainSuffixes: ['apps.apple.com', 'push.apple.com']
+      }
+    });
 
-  return writeDomainset(span, 'apple_cdn', builder, {
+  return out('domainset/apple_cdn').write(ir, {
     title: 'Sukka\'s Ruleset - Apple CDN',
     description: [
       ...SHARED_DESCRIPTION,

@@ -1,9 +1,9 @@
-import { RuleBuilder } from 'split-tunnel/ir';
-import { ingestSurgeRuleset } from 'split-tunnel/ingest/surge';
+import { RuleSet } from 'split-tunnel';
+import { surgeRuleset } from './lib/ingest-surge';
 import { DOMAINS, PROCESS_NAMES } from '../Source/non_ip/cloudmounter';
 import { SHARED_DESCRIPTION } from './constants/description';
 import { task } from './trace';
-import { writeRuleset } from './lib/rules/output';
+import { output } from './lib/rules/output';
 
 export const buildCloudMounterRules = task(require.main === module, __filename)(async (span) => {
   // AND,((SRC-IP,192.168.1.110), (DOMAIN, example.com))
@@ -18,10 +18,12 @@ export const buildCloudMounterRules = task(require.main === module, __filename)(
     ].map(cidr => `AND,((${domain}),(SRC-IP,${cidr}))`)
   ]));
 
-  const builder = new RuleBuilder();
-  ingestSurgeRuleset(builder, results);
+  const out = output(span);
+  const ir = new RuleSet()
+    .ingest(surgeRuleset(results))
+    .compile();
 
-  return writeRuleset(span, 'cloudmounter', 'non_ip', builder, {
+  return out('non_ip/cloudmounter').write(ir, {
     title: 'Sukka\'s Ruleset - CloudMounter / RaiDrive',
     description: SHARED_DESCRIPTION
   });

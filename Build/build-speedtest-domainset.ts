@@ -1,14 +1,14 @@
 import path from 'node:path';
-import { RuleBuilder } from 'split-tunnel/ir';
-import { ingestSurgeDomainset } from 'split-tunnel/ingest/surge';
+import { RuleSet } from 'split-tunnel';
+import { surgeDomainset } from './lib/ingest-surge';
 
 import tldts from 'tldts-experimental';
 import { SpanCategory, task } from './trace';
 import { SHARED_DESCRIPTION } from './constants/description';
 import { readFileIntoProcessedArray } from './lib/fetch-text-by-line';
 
-import { writeDomainset } from './lib/rules/output';
-import { OUTPUT_SURGE_DIR, SOURCE_DIR } from './constants/dir';
+import { output } from './lib/rules/output';
+import { SOURCE_DIR } from './constants/dir';
 import { $$fetch } from './lib/fetch-retry';
 
 import { fastUri } from 'fast-uri';
@@ -73,21 +73,24 @@ const getLibrespeedBackendsPromise = $$fetch('https://speedtest-net-servers.cdn.
 
 export const buildSpeedtestDomainSet = task(require.main === module, __filename)(
   async (span) => {
+    const out = output(span);
+    const speedtest = out('domainset/speedtest');
+
     const [localSpeedtest, prevSpeedtest, speedtestHosts, librespeedBackends] = await Promise.all([
       readFileIntoProcessedArray(path.resolve(SOURCE_DIR, 'domainset/speedtest.conf')),
-      readFileIntoProcessedArray(path.resolve(OUTPUT_SURGE_DIR, 'domainset/speedtest.conf')),
+      readFileIntoProcessedArray(speedtest.paths.surge),
       span.traceChildPromise('get speedtest.net servers', getSpeedtestHostsGroupsPromise, SpanCategory.Network),
       span.traceChildPromise('get librespeed backends', getLibrespeedBackendsPromise, SpanCategory.Network)
     ]);
 
-    const builder = new RuleBuilder();
-    ingestSurgeDomainset(builder, localSpeedtest);
-    ingestSurgeDomainset(builder, prevSpeedtest);
-    builder
-      .bulkAddDomain(speedtestHosts)
-      .bulkAddDomain(librespeedBackends);
+    const ir = new RuleSet()
+      .ingest(surgeDomainset(localSpeedtest))
+      .ingest(surgeDomainset(prevSpeedtest))
+      .addDomain(speedtestHosts)
+      .addDomain(librespeedBackends)
+      .compile();
 
-    return writeDomainset(span, 'speedtest', builder, {
+    return speedtest.write(ir, {
       title: 'Sukka\'s Ruleset - Speedtest Domains',
       description: [
         ...SHARED_DESCRIPTION,

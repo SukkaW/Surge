@@ -16,14 +16,21 @@ const FILE_HEAD_CHUNK_SIZE = 8192;
 export function calculateContentHash(
   title: string,
   description: readonly string[],
-  content: string[]
+  body: string,
+  extra?: readonly string[]
 ): string {
   const hasher = createHash('sha256');
   hasher.update(title);
   hasher.update('\0');
   hasher.update(fastStringArrayJoin(description, '\n'));
+  if (extra) {
+    for (let i = 0, len = extra.length; i < len; i++) {
+      hasher.update('\0');
+      hasher.update(extra[i]);
+    }
+  }
   hasher.update('\0');
-  hasher.update(fastStringArrayJoin(content, '\n'));
+  hasher.update(body);
   return CONTENT_HASH_MARKER_START + hasher.digest('base64url') + CONTENT_HASH_MARKER_END;
 }
 
@@ -47,11 +54,7 @@ export function extractContentHash(fileHead: string): string | null {
 
   const start = markerIndex + CONTENT_HASH_MARKER_START.length;
   const end = fileHead.indexOf(CONTENT_HASH_MARKER_END, start);
-  if (end <= start) {
-    return null;
-  }
-
-  if (fileHead.slice(start, end).includes('\n')) {
+  if (end <= start || fileHead.slice(start, end).includes('\n')) {
     return null;
   }
 

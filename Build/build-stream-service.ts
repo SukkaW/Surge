@@ -1,12 +1,12 @@
 // @ts-check
-import { RuleBuilder } from 'split-tunnel/ir';
-import { ingestSurgeRuleset } from 'split-tunnel/ingest/surge';
+import { RuleSet } from 'split-tunnel';
+import { surgeRuleset } from './lib/ingest-surge';
 import type { Span } from './trace';
 import { task } from './trace';
 
 import { ALL, NORTH_AMERICA, EU, HK, TW, JP, KR } from '../Source/stream';
 import { SHARED_DESCRIPTION } from './constants/description';
-import { writeRuleset } from './lib/rules/output';
+import { output } from './lib/rules/output';
 
 function createRulesetForStreamService(
   span: Span,
@@ -19,21 +19,25 @@ function createRulesetForStreamService(
     ...streamServices.map((i) => `- ${i.name}`)
   ];
 
-  const nonIpBuilder = new RuleBuilder();
-  ingestSurgeRuleset(nonIpBuilder, streamServices.flatMap((i) => i.rules));
-
-  const ipBuilder = new RuleBuilder()
-    .bulkAddCidr4(streamServices.flatMap(i => i.ip?.v4 ?? []), true)
-    .bulkAddCidr6(streamServices.flatMap(i => i.ip?.v6 ?? []), true);
+  const out = output(span);
+  const nonIp = new RuleSet();
+  const ip = new RuleSet();
+  for (let i = 0, len = streamServices.length; i < len; i++) {
+    const service = streamServices[i];
+    nonIp.ingest(surgeRuleset(service.rules));
+    if (service.ip) {
+      ip.noResolve.addCidr4(service.ip.v4).addCidr6(service.ip.v6);
+    }
+  }
 
   return [
     // Domains
-    writeRuleset(span, fileId, 'non_ip', nonIpBuilder, {
+    out(`non_ip/${fileId}`).write(nonIp.compile(), {
       title: `Sukka's Ruleset - Stream Services: ${title}`,
       description
     }),
     // IP
-    writeRuleset(span, fileId, 'ip', ipBuilder, {
+    out(`ip/${fileId}`).write(ip.compile(), {
       title: `Sukka's Ruleset - Stream Services IPs: ${title}`,
       description
     })
