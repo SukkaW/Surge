@@ -1,6 +1,6 @@
 import { fastIpVersion } from 'foxts/fast-ip-version';
 import type { Artifact, HashBannerMetadata, RuleIR, RuleKind } from '../types.ts';
-import { assembleArtifact, traceEmit } from './artifact.ts';
+import { assembleArtifact } from './artifact.ts';
 import { formatHashBanner } from './banner.ts';
 import {
   createTargetKeywordFilter,
@@ -8,6 +8,7 @@ import {
   forEachInterleavedDomain,
   recordUnsupported
 } from './emit-helpers.ts';
+import { emitChannel } from './trace.ts';
 
 export interface ClashClassicalOptions {
   readonly backend: string,
@@ -21,7 +22,7 @@ export function emitClashClassical(
   metadata: HashBannerMetadata | undefined,
   options: ClashClassicalOptions
 ): Artifact {
-  return traceEmit(options.backend, 'classical', () => {
+  return emitChannel.traceSync(() => {
     const lines: string[] = [];
     const unsupported: Partial<Record<RuleKind, number>> = {};
     const kwFilter = createTargetKeywordFilter(ir.domainKeywords);
@@ -147,5 +148,5 @@ export function emitClashClassical(
       metadata ? (bodyLines, body) => formatHashBanner(metadata, bodyLines, body) : null,
       unsupported
     );
-  });
+  }, { backend: options.backend, format: 'classical' });
 }

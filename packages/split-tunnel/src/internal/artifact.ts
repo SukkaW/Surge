@@ -1,7 +1,6 @@
 import { fastStringArrayJoin } from 'foxts/fast-string-array-join';
 import type { Artifact, RuleKind } from '../types.ts';
 import type { FormattedBanner } from './banner.ts';
-import { emitChannel } from './trace.ts';
 
 export function assembleArtifact(
   bodyLines: readonly string[] | null,
@@ -43,11 +42,4 @@ export function assembleArtifact(
     contentHash: banner.contentHash,
     unsupported
   };
-}
-
-export function traceEmit(backend: string, format: string, fn: () => Artifact): Artifact {
-  if (emitChannel.hasSubscribers) {
-    return emitChannel.traceSync(fn, { backend, format });
-  }
-  return fn();
 }

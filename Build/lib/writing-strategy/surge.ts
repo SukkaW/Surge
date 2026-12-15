@@ -151,11 +151,8 @@ function renderMitmSgmodule(ir: RuleIR): Artifact {
 }
 
 export function emitSurgeMitmSgmodule(ir: RuleIR): Artifact {
-  if (emitChannel.hasSubscribers) {
-    return emitChannel.traceSync(() => renderMitmSgmodule(ir), {
-      backend: 'surge',
-      format: 'mitm-sgmodule'
-    });
-  }
-  return renderMitmSgmodule(ir);
+  return emitChannel.traceSync(() => renderMitmSgmodule(ir), {
+    backend: 'surge',
+    format: 'mitm-sgmodule'
+  });
 }

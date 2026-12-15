@@ -1,8 +1,9 @@
 import { appendArrayInPlace } from 'foxts/append-array-in-place';
 import { fastStringArrayJoin } from 'foxts/fast-string-array-join';
 import type { Artifact, RuleIR, RuleKind } from './types.ts';
-import { assembleArtifact, traceEmit } from './internal/artifact.ts';
+import { assembleArtifact } from './internal/artifact.ts';
 import { createTargetKeywordFilter, recordUnsupported } from './internal/emit-helpers.ts';
+import { emitChannel } from './internal/trace.ts';
 
 export interface SingboxHeadlessRule {
   domain: string[],
@@ -93,7 +94,7 @@ export function singboxSourceToLines(rule: SingboxHeadlessRule): string[] {
 }
 
 function ruleset(ir: RuleIR): Artifact {
-  return traceEmit('sing-box', 'ruleset', () => {
+  return emitChannel.traceSync(() => {
     const unsupported: Partial<Record<RuleKind, number>> = {};
     const kwFilter = createTargetKeywordFilter(ir.domainKeywords);
 
@@ -156,7 +157,7 @@ function ruleset(ir: RuleIR): Artifact {
     recordUnsupported(unsupported, 'passthrough', ir.passthrough.length);
 
     return assembleArtifact(singboxSourceToLines(rule), null, unsupported);
-  });
+  }, { backend: 'sing-box', format: 'ruleset' });
 }
 
 export const singBox = {

@@ -1,6 +1,6 @@
 import { appendArrayInPlace } from 'foxts/append-array-in-place';
 import type { Artifact, HashBannerMetadata, RuleIR, RuleKind } from './types.ts';
-import { assembleArtifact, traceEmit } from './internal/artifact.ts';
+import { assembleArtifact } from './internal/artifact.ts';
 import { formatHashBanner } from './internal/banner.ts';
 import { emitClashClassical } from './internal/clash-classical.ts';
 import {
@@ -8,11 +8,12 @@ import {
   recordAllIpUnsupported,
   recordUnsupported
 } from './internal/emit-helpers.ts';
+import { emitChannel } from './internal/trace.ts';
 
 export type { HashBannerMetadata };
 
 function domainset(ir: RuleIR, metadata?: HashBannerMetadata): Artifact {
-  return traceEmit('mihomo', 'domainset', () => {
+  return emitChannel.traceSync(() => {
     const lines: string[] = [];
     const unsupported: Partial<Record<RuleKind, number>> = {};
 
@@ -41,11 +42,11 @@ function domainset(ir: RuleIR, metadata?: HashBannerMetadata): Artifact {
       metadata ? (bodyLines, body) => formatHashBanner(metadata, bodyLines, body) : null,
       unsupported
     );
-  });
+  }, { backend: 'mihomo', format: 'domainset' });
 }
 
 function ipcidr(ir: RuleIR, metadata?: HashBannerMetadata): Artifact {
-  return traceEmit('mihomo', 'ipcidr', () => {
+  return emitChannel.traceSync(() => {
     const lines: string[] = [];
     const unsupported: Partial<Record<RuleKind, number>> = {};
 
@@ -75,7 +76,7 @@ function ipcidr(ir: RuleIR, metadata?: HashBannerMetadata): Artifact {
       metadata ? (bodyLines, body) => formatHashBanner(metadata, bodyLines, body) : null,
       unsupported
     );
-  });
+  }, { backend: 'mihomo', format: 'ipcidr' });
 }
 
 function classical(ir: RuleIR, metadata?: HashBannerMetadata): Artifact {

@@ -587,10 +587,7 @@ export class RuleSet implements RuleSink {
     // Consume immediately so a failed finalization cannot leave partially transformed state reusable.
     internalsMap.get(this)!.state = null;
 
-    if (buildIRChannel.hasSubscribers) {
-      return buildIRChannel.traceSync(() => finalizeIR(state, options), { ruleSet: this });
-    }
-    return finalizeIR(state, options);
+    return buildIRChannel.traceSync(() => finalizeIR(state, options), { ruleSet: this });
   }
 }
 

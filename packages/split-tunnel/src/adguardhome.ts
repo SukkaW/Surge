@@ -1,6 +1,6 @@
 import { escapeRegexp } from 'fast-escape-regexp';
 import type { Artifact, HashBannerMetadata, RuleIR, RuleKind } from './types.ts';
-import { assembleArtifact, traceEmit } from './internal/artifact.ts';
+import { assembleArtifact } from './internal/artifact.ts';
 import { resolveDescription } from './internal/banner.ts';
 import type { FormattedBanner } from './internal/banner.ts';
 import { calculateContentHash } from './internal/content-hash.ts';
@@ -10,6 +10,7 @@ import {
   forEachInterleavedDomain,
   recordUnsupported
 } from './internal/emit-helpers.ts';
+import { emitChannel } from './internal/trace.ts';
 
 export interface AdGuardBannerMetadata extends HashBannerMetadata {
   readonly expires?: string,
@@ -56,7 +57,7 @@ function formatAdGuardBanner(metadata: AdGuardBannerMetadata, body: string): For
 }
 
 function filter(ir: RuleIR, metadata?: AdGuardBannerMetadata): Artifact {
-  return traceEmit('adguardhome', 'filter', () => {
+  return emitChannel.traceSync(() => {
     const lines: string[] = [];
     const unsupported: Partial<Record<RuleKind, number>> = {};
     const kwFilter = createTargetKeywordFilter(ir.domainKeywords);
@@ -121,7 +122,7 @@ function filter(ir: RuleIR, metadata?: AdGuardBannerMetadata): Artifact {
       metadata ? (_bodyLines, body) => formatAdGuardBanner(metadata, body) : null,
       unsupported
     );
-  });
+  }, { backend: 'adguardhome', format: 'filter' });
 }
 
 export const adGuardHome = {

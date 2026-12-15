@@ -35,27 +35,14 @@ function trimTrailingEmptyLine(lines: readonly string[]): string[] {
 
 type CompareOutcome = 'missing' | 'equal' | 'changed';
 
-async function traceCompare(filePath: string, fn: () => Promise<CompareOutcome>): Promise<CompareOutcome> {
-  if (compareChannel.hasSubscribers) {
-    return compareChannel.tracePromise(fn, { filePath });
-  }
-  return fn();
-}
-
 async function writeTextToFile(content: string, filePath: string): Promise<void> {
-  const runWrite = async (): Promise<void> => {
+  await writeFileChannel.tracePromise(async () => {
     const dir = path.dirname(filePath);
     if (!fs.existsSync(dir)) {
       await fsp.mkdir(dir, { recursive: true });
     }
     await fsp.writeFile(filePath, content, 'utf8');
-  };
-
-  if (writeFileChannel.hasSubscribers) {
-    await writeFileChannel.tracePromise(runWrite, { filePath });
-    return;
-  }
-  await runWrite();
+  }, { filePath });
 }
 
 async function isFileContentEqual(filePath: string, content: string): Promise<boolean> {
@@ -81,7 +68,7 @@ export async function writeFile(filePath: string, artifact: Artifact): Promise<W
   }
 
   const { content, contentHash } = artifact;
-  const outcome = await traceCompare(filePath, async (): Promise<CompareOutcome> => {
+  const outcome = await compareChannel.tracePromise(async (): Promise<CompareOutcome> => {
     if (!fs.existsSync(filePath)) {
       return 'missing';
     }
@@ -95,7 +82,7 @@ export async function writeFile(filePath: string, artifact: Artifact): Promise<W
     }
 
     return (await isFileContentEqual(filePath, content)) ? 'equal' : 'changed';
-  });
+  }, { filePath });
 
   if (outcome === 'equal') {
     return { filePath, status: 'unchanged' };
@@ -112,12 +99,12 @@ export async function writeFileLines(filePath: string, lines: readonly string[])
 
 export async function compareAndWriteFile(filePath: string, lines: readonly string[]): Promise<WriteFileResult> {
   const trimmed = trimTrailingEmptyLine(lines);
-  const outcome = await traceCompare(filePath, async (): Promise<CompareOutcome> => {
+  const outcome = await compareChannel.tracePromise(async (): Promise<CompareOutcome> => {
     if (!fs.existsSync(filePath)) {
       return 'missing';
     }
     return (await fileEqual(trimmed, readFileByLine(filePath))) ? 'equal' : 'changed';
-  });
+  }, { filePath });
 
   if (outcome === 'equal') {
     return { filePath, status: 'unchanged' };

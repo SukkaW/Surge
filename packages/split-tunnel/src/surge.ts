@@ -1,5 +1,5 @@
 import type { Artifact, HashBannerMetadata, RuleIR, RuleKind } from './types.ts';
-import { assembleArtifact, traceEmit } from './internal/artifact.ts';
+import { assembleArtifact } from './internal/artifact.ts';
 import { formatHashBanner } from './internal/banner.ts';
 import {
   createTargetKeywordFilter,
@@ -8,11 +8,12 @@ import {
   recordAllIpUnsupported,
   recordUnsupported
 } from './internal/emit-helpers.ts';
+import { emitChannel } from './internal/trace.ts';
 
 export type { HashBannerMetadata };
 
 function domainset(ir: RuleIR, metadata?: HashBannerMetadata): Artifact {
-  return traceEmit('surge', 'domainset', () => {
+  return emitChannel.traceSync(() => {
     const lines: string[] = [];
     const unsupported: Partial<Record<RuleKind, number>> = {};
 
@@ -41,11 +42,11 @@ function domainset(ir: RuleIR, metadata?: HashBannerMetadata): Artifact {
       metadata ? (bodyLines, body) => formatHashBanner(metadata, bodyLines, body) : null,
       unsupported
     );
-  });
+  }, { backend: 'surge', format: 'domainset' });
 }
 
 function ruleset(ir: RuleIR, metadata?: HashBannerMetadata): Artifact {
-  return traceEmit('surge', 'ruleset', () => {
+  return emitChannel.traceSync(() => {
     const lines: string[] = [];
     const unsupported: Partial<Record<RuleKind, number>> = {};
     const kwFilter = createTargetKeywordFilter(ir.domainKeywords);
@@ -124,7 +125,7 @@ function ruleset(ir: RuleIR, metadata?: HashBannerMetadata): Artifact {
       metadata ? (bodyLines, body) => formatHashBanner(metadata, bodyLines, body) : null,
       unsupported
     );
-  });
+  }, { backend: 'surge', format: 'ruleset' });
 }
 
 export const surge = {
