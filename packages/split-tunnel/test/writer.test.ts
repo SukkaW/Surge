@@ -131,6 +131,33 @@ describe('writeRuleIR pipeline', () => {
       'DOMAIN,b.com'
     ]);
   });
+
+  it('matches domainToASCII across ASCII fast-path and fallback edge cases', () => {
+    const ir = new RuleBuilder().toIR();
+    ir.domains = [
+      '',
+      'Example.COM',
+      'foo.123',
+      'foo.0x1',
+      '123.456',
+      '1.2.3.4.',
+      '_dmarc.example.com',
+      'xn--bcher-kva.example'
+    ];
+    ir.domainSuffixes = ['foo.123', 'sub-1.example.org'];
+
+    const writer = new SurgeRuleSetWriter();
+    writeRuleIR(ir, writer);
+
+    expect(writer.toLines()).toEqual([
+      'DOMAIN,1.2.3.4',
+      'DOMAIN,123.0.1.200',
+      'DOMAIN,example.com',
+      'DOMAIN-SUFFIX,sub-1.example.org',
+      'DOMAIN,_dmarc.example.com',
+      'DOMAIN,xn--bcher-kva.example'
+    ]);
+  });
 });
 
 describe('Format writers', () => {

@@ -16,18 +16,21 @@ describe('ingestSurgeDomainset', () => {
       'inline.net#no-space-comment'
     ]);
 
-    expect(builder.toIR().domains.sort()).toEqual([
-      '.sub.org',
+    const ir = builder.toIR();
+    expect(ir.domains.sort()).toEqual([
       'example.com',
       'inline.net'
     ]);
+    expect(ir.domainSuffixes).toEqual(['sub.org']);
   });
 
   it('supports non-array iterables', () => {
     const builder = new RuleBuilder();
     ingestSurgeDomainset(builder, new Set(['a.com', '.b.com', '# ignored']));
 
-    expect(builder.toIR().domains.sort()).toEqual(['.b.com', 'a.com']);
+    const ir = builder.toIR();
+    expect(ir.domains).toEqual(['a.com']);
+    expect(ir.domainSuffixes).toEqual(['b.com']);
   });
 });
 
@@ -63,7 +66,8 @@ describe('ingestSurgeRuleset', () => {
     ]);
 
     expect(builder.toIR()).toEqual({
-      domains: ['a.com', '.b.com'],
+      domains: ['a.com'],
+      domainSuffixes: ['b.com'],
       domainKeywords: ['kw'],
       whitelistKeywords: [],
       domainWildcards: ['*.c.com'],

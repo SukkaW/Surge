@@ -24,8 +24,6 @@ export interface WriteTargetResult {
 }
 
 export interface WriteToFilesOptions {
-  /** Use synchronous fs writes and sequential target processing (intended for worker threads). */
-  sync?: boolean,
   /** Skip hashing/comparing targets whose writer emits no banner (`formatBanner` returns `null`). */
   skipCompareWhenStatic?: boolean
 }
@@ -58,7 +56,6 @@ async function emitTarget(
   target: OutputTarget,
   resolved: RuleOutputMetadata,
   description: string[],
-  sync: boolean,
   skipCompareWhenStatic: boolean
 ): Promise<WriteTargetResult> {
   const content = target.writer.toLines();
@@ -79,14 +76,14 @@ async function emitTarget(
   const formatted = target.writer.formatBanner(resolved, content, getContentHash);
   if (formatted === null) {
     if (skipCompareWhenStatic) {
-      await writeLinesToFile(content, target.filePath, sync);
+      await writeLinesToFile(content, target.filePath);
       return {
         name: target.writer.name,
         filePath: target.filePath,
         status: 'written'
       };
     }
-    const status = await compareAndWriteLinesToFile(content, target.filePath, null, sync);
+    const status = await compareAndWriteLinesToFile(content, target.filePath, null);
     return {
       name: target.writer.name,
       filePath: target.filePath,
@@ -94,7 +91,7 @@ async function emitTarget(
     };
   }
 
-  const status = await compareAndWriteLinesToFile(formatted, target.filePath, contentHash, sync);
+  const status = await compareAndWriteLinesToFile(formatted, target.filePath, contentHash);
   return {
     name: target.writer.name,
     filePath: target.filePath,
@@ -116,7 +113,6 @@ export async function writeRuleIRToFiles(
     return [];
   }
 
-  const sync = options?.sync ?? false;
   const skipCompareWhenStatic = options?.skipCompareWhenStatic ?? false;
 
   const writers = targets.map(target => target.writer);
@@ -131,27 +127,17 @@ export async function writeRuleIRToFiles(
   const runTarget = (target: OutputTarget): Promise<WriteTargetResult> => {
     if (targetChannel.hasSubscribers) {
       return targetChannel.tracePromise(
-        () => emitTarget(target, resolved, description, sync, skipCompareWhenStatic),
+        () => emitTarget(target, resolved, description, skipCompareWhenStatic),
         { name: target.writer.name, filePath: target.filePath }
       );
     }
-    return emitTarget(target, resolved, description, sync, skipCompareWhenStatic);
+    return emitTarget(target, resolved, description, skipCompareWhenStatic);
   };
 
-  const outputAll = async (): Promise<WriteTargetResult[]> => {
-    if (sync) {
-      const results: WriteTargetResult[] = [];
-      for (let i = 0, len = targets.length; i < len; i++) {
-        // eslint-disable-next-line no-await-in-loop -- sequential sync writes on worker threads
-        results.push(await runTarget(targets[i]));
-      }
-      return results;
-    }
-    return Promise.all(targets.map(runTarget));
-  };
+  const outputAll = (): Promise<WriteTargetResult[]> => Promise.all(targets.map(runTarget));
 
   if (outputFilesChannel.hasSubscribers) {
-    return outputFilesChannel.tracePromise(outputAll, { targetCount: targets.length, sync });
+    return outputFilesChannel.tracePromise(outputAll, { targetCount: targets.length });
   }
   return outputAll();
 }

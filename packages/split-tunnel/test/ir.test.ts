@@ -8,6 +8,7 @@ describe('RuleBuilder', () => {
 
     expect(ir).toEqual({
       domains: [],
+      domainSuffixes: [],
       domainKeywords: [],
       whitelistKeywords: [],
       domainWildcards: [],
@@ -44,16 +45,19 @@ describe('RuleBuilder', () => {
       .bulkAddDomainSuffix(new Set(['sub3.org', null]));
 
     // example.com suffix supersedes exact example.com and sub.example.com
-    expect(builder.dumpDomains().sort()).toEqual([
-      '.another.com',
-      '.dot-suffix.com',
-      '.example.com',
-      '.sub1.org',
-      '.sub2.org',
-      '.sub3.org',
+    const irBefore = builder.toIR();
+    expect(irBefore.domains.sort()).toEqual([
       'a.test',
       'b.test',
       'c.test'
+    ]);
+    expect(irBefore.domainSuffixes.sort()).toEqual([
+      'another.com',
+      'dot-suffix.com',
+      'example.com',
+      'sub1.org',
+      'sub2.org',
+      'sub3.org'
     ]);
 
     builder
@@ -61,12 +65,13 @@ describe('RuleBuilder', () => {
       .bulkWhitelistDomain(['.sub1.org', 'b.test'])
       .bulkWhitelistDomain(new Set(['.sub2.org']));
 
-    expect(builder.dumpDomains().sort()).toEqual([
-      '.another.com',
-      '.dot-suffix.com',
-      '.example.com',
-      '.sub3.org',
-      'c.test'
+    const irAfter = builder.toIR();
+    expect(irAfter.domains.sort()).toEqual(['c.test']);
+    expect(irAfter.domainSuffixes.sort()).toEqual([
+      'another.com',
+      'dot-suffix.com',
+      'example.com',
+      'sub3.org'
     ]);
   });
 

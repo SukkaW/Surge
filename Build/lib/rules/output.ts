@@ -1,7 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { tracingChannel } from 'node:diagnostics_channel';
 import path from 'node:path';
-import { isMainThread } from 'node:worker_threads';
 import { isCI } from 'ci-info';
 import picocolors from 'picocolors';
 import { RuleBuilder } from 'split-tunnel/ir';
@@ -27,16 +26,7 @@ import {
   OUTPUT_SURFBOARD_DIR,
   OUTPUT_SURGE_DIR
 } from '../../constants/dir';
-import { getBuildWorkerFarm } from '../build-worker-farm';
 import { SurgeMitmSgmoduleWriter } from '../writing-strategy/surge';
-
-/**
- * Below this many dumped domain entries, formatting + hashing + writing inline is
- * cheaper than a worker round trip (and avoids tiny outputs queueing behind big
- * jobs in the farm). Today only the reject domainsets / adguardhome outputs cross
- * this threshold.
- */
-const OUTPUT_WORKER_THRESHOLD = 20000;
 
 const ADGUARD_BANNER_DEFAULTS = {
   expires: '6 hours',
@@ -50,55 +40,6 @@ export function seedMarker<T extends RuleWriter>(writer: T, includeSuffix = fals
     writer.writeDomainSuffix(MARKER_DOMAIN);
   }
   return writer;
-}
-
-export type WorkerOutputPreset =
-  | { kind: 'domainset' }
-  | { kind: 'ruleset', type: 'ip' | 'non_ip', mitmModule?: string | null }
-  | { kind: 'adguardhome', outputDir: string };
-
-/** The payload of a single rule output offloaded to the output worker */
-export interface OutputWorkerPayload {
-  id: string,
-  title: string,
-  description: string[],
-  dataSources?: string[],
-  dateMs: number,
-  preset: WorkerOutputPreset,
-  data: RuleIR
-}
-
-function buildPresetTargets(id: string, preset: WorkerOutputPreset): OutputTarget[] {
-  switch (preset.kind) {
-    case 'domainset':
-      return [
-        { writer: seedMarker(new SurgeDomainSetWriter()), filePath: path.join(OUTPUT_SURGE_DIR, 'domainset', `${id}.conf`) },
-        { writer: seedMarker(new ClashDomainSetWriter()), filePath: path.join(OUTPUT_CLASH_DIR, 'domainset', `${id}.txt`) },
-        { writer: seedMarker(new SingboxWriter(), true), filePath: path.join(OUTPUT_SINGBOX_DIR, 'domainset', `${id}.json`) }
-      ];
-    case 'ruleset': {
-      const targets: OutputTarget[] = [
-        { writer: seedMarker(new SurgeRuleSetWriter()), filePath: path.join(OUTPUT_SURGE_DIR, preset.type, `${id}.conf`) },
-        { writer: seedMarker(new ClashClassicRuleSetWriter()), filePath: path.join(OUTPUT_CLASH_DIR, preset.type, `${id}.txt`) },
-        { writer: seedMarker(new LegacyClashPremiumRuleSetWriter()), filePath: path.join(OUTPUT_LEAGCY_CLASH_PREMIUM_DIR, preset.type, `${id}.txt`) },
-        { writer: seedMarker(new SurfboardRuleSetWriter()), filePath: path.join(OUTPUT_SURFBOARD_DIR, preset.type, `${id}.conf`) },
-        { writer: seedMarker(new SingboxWriter(), true), filePath: path.join(OUTPUT_SINGBOX_DIR, preset.type, `${id}.json`) }
-      ];
-      if (preset.mitmModule) {
-        targets.push({
-          writer: new SurgeMitmSgmoduleWriter(),
-          filePath: path.join(OUTPUT_MODULES_DIR, `${preset.mitmModule}.sgmodule`)
-        });
-      }
-      return targets;
-    }
-    case 'adguardhome':
-      return [
-        { writer: new AdGuardHomeWriter(), filePath: path.join(preset.outputDir, `${id}.txt`) }
-      ];
-    default:
-      throw new TypeError(`Unknown output preset: ${JSON.stringify(preset satisfies never)}`);
-  }
 }
 
 // Subscribe Build/trace to split-tunnel/output's standard diagnostics_channel tracing channels
@@ -156,27 +97,7 @@ attachSyncSpanChannel('split-tunnel:output:write-ir', () => 'write to strategies
 attachAsyncSpanChannel('split-tunnel:output:files', () => 'output to disk');
 attachAsyncSpanChannel<{ name: string }>('split-tunnel:output:target', ctx => 'write ' + ctx.name, SpanCategory.Compute);
 attachAsyncSpanChannel<{ filePath: string }>('split-tunnel:output:compare', ctx => 'compare ' + ctx.filePath, SpanCategory.FsRead);
-
-const writeFileTraceChannel = tracingChannel<{ filePath: string, sync: boolean }, Span | undefined>('split-tunnel:output:write');
-writeFileTraceChannel.start.bindStore(outputSpanAls, (ctx) => {
-  const parent = outputSpanAls.getStore();
-  if (!parent) return;
-  const child = parent.traceChild('writing ' + ctx.filePath, SpanCategory.FsWrite);
-  if (ctx.sync) {
-    child.traceResult.sync = true;
-  }
-  activeSpans.set(ctx, child);
-  return child;
-});
-writeFileTraceChannel.subscribe({
-  end(ctx) {
-    if (ctx.sync) {
-      stopSpan(ctx);
-    }
-  },
-  asyncEnd: stopSpan,
-  error: stopSpan
-});
+attachAsyncSpanChannel<{ filePath: string }>('split-tunnel:output:write', ctx => 'writing ' + ctx.filePath, SpanCategory.FsWrite);
 
 async function runWrite(
   span: Span,
@@ -192,7 +113,6 @@ async function runWrite(
       ...ADGUARD_BANNER_DEFAULTS
     },
     {
-      sync: !isMainThread,
       skipCompareWhenStatic: isCI
     }
   ));
@@ -205,54 +125,6 @@ async function runWrite(
       console.log(picocolors.gray(picocolors.dim(`same content, bail out writing: ${result.filePath}`)));
     }
   }
-}
-
-export function writePresetInWorker(span: Span, payload: OutputWorkerPayload): Promise<void> {
-  return runWrite(
-    span,
-    payload.data,
-    buildPresetTargets(payload.id, payload.preset),
-    {
-      title: payload.title,
-      description: payload.description,
-      dataSources: payload.dataSources,
-      date: new Date(payload.dateMs)
-    }
-  );
-}
-
-function writePreset(
-  parentSpan: Span,
-  id: string,
-  source: RuleBuilder | RuleIR,
-  preset: WorkerOutputPreset,
-  metadata: OutputMetadata
-): Promise<unknown> {
-  return parentSpan.traceChildAsync('RuleOutput#' + id, (childSpan) => {
-    const data = source instanceof RuleBuilder
-      ? childSpan.traceChildSync('dump domain trie', () => source.toIR(), SpanCategory.Compute)
-      : source;
-    const date = metadata.date ?? new Date();
-
-    if (isMainThread && data.domains.length >= OUTPUT_WORKER_THRESHOLD) {
-      const payload: OutputWorkerPayload = {
-        id,
-        title: metadata.title,
-        description: metadata.description ? Array.from(metadata.description) : [],
-        dataSources: metadata.dataSources ? Array.from(metadata.dataSources) : undefined,
-        dateMs: date.getTime(),
-        preset,
-        data
-      };
-
-      return childSpan.traceWorkerChild(
-        'write via output worker',
-        rawSpan => getBuildWorkerFarm().writeOutput(rawSpan, payload)
-      );
-    }
-
-    return runWrite(childSpan, data, buildPresetTargets(id, preset), { ...metadata, date });
-  });
 }
 
 export function writeTargets(
@@ -276,8 +148,18 @@ export function writeDomainset(
   id: string,
   source: RuleBuilder | RuleIR,
   metadata: OutputMetadata
-): Promise<unknown> {
-  return writePreset(span, id, source, { kind: 'domainset' }, metadata);
+): Promise<void> {
+  return writeTargets(
+    span,
+    id,
+    source,
+    [
+      { writer: seedMarker(new SurgeDomainSetWriter()), filePath: path.join(OUTPUT_SURGE_DIR, 'domainset', `${id}.conf`) },
+      { writer: seedMarker(new ClashDomainSetWriter()), filePath: path.join(OUTPUT_CLASH_DIR, 'domainset', `${id}.txt`) },
+      { writer: seedMarker(new SingboxWriter(), true), filePath: path.join(OUTPUT_SINGBOX_DIR, 'domainset', `${id}.json`) }
+    ],
+    metadata
+  );
 }
 
 export function writeRuleset(
@@ -287,8 +169,21 @@ export function writeRuleset(
   source: RuleBuilder | RuleIR,
   metadata: OutputMetadata,
   mitmModule?: string | null
-): Promise<unknown> {
-  return writePreset(span, id, source, { kind: 'ruleset', type, mitmModule }, metadata);
+): Promise<void> {
+  const targets: OutputTarget[] = [
+    { writer: seedMarker(new SurgeRuleSetWriter()), filePath: path.join(OUTPUT_SURGE_DIR, type, `${id}.conf`) },
+    { writer: seedMarker(new ClashClassicRuleSetWriter()), filePath: path.join(OUTPUT_CLASH_DIR, type, `${id}.txt`) },
+    { writer: seedMarker(new LegacyClashPremiumRuleSetWriter()), filePath: path.join(OUTPUT_LEAGCY_CLASH_PREMIUM_DIR, type, `${id}.txt`) },
+    { writer: seedMarker(new SurfboardRuleSetWriter()), filePath: path.join(OUTPUT_SURFBOARD_DIR, type, `${id}.conf`) },
+    { writer: seedMarker(new SingboxWriter(), true), filePath: path.join(OUTPUT_SINGBOX_DIR, type, `${id}.json`) }
+  ];
+  if (mitmModule) {
+    targets.push({
+      writer: new SurgeMitmSgmoduleWriter(),
+      filePath: path.join(OUTPUT_MODULES_DIR, `${mitmModule}.sgmodule`)
+    });
+  }
+  return writeTargets(span, id, source, targets, metadata);
 }
 
 export function writeIPList(
@@ -320,6 +215,14 @@ export function writeAdGuardHome(
   outputDir: string,
   source: RuleBuilder | RuleIR,
   metadata: OutputMetadata
-): Promise<unknown> {
-  return writePreset(span, id, source, { kind: 'adguardhome', outputDir }, metadata);
+): Promise<void> {
+  return writeTargets(
+    span,
+    id,
+    source,
+    [
+      { writer: new AdGuardHomeWriter(), filePath: path.join(outputDir, `${id}.txt`) }
+    ],
+    metadata
+  );
 }

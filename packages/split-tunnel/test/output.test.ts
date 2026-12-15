@@ -197,7 +197,7 @@ describe('writeRuleIRToFiles', () => {
     expect(surgeContent3).toInclude('DOMAIN,changed.example');
   });
 
-  it('supports sync worker mode, skipCompareWhenStatic, and fallback comparison without hash marker', async () => {
+  it('supports skipCompareWhenStatic and fallback comparison without hash marker', async () => {
     const ir = new RuleBuilder().addDomain('sync.example').toIR();
     const jsonPath = path.join(tmpDir, 'sync/out.json');
     const rulePath = path.join(tmpDir, 'sync/out.conf');
@@ -222,29 +222,17 @@ describe('writeRuleIRToFiles', () => {
       'utf8'
     );
 
-    let syncWriteEvents = 0;
-    const syncWriteSub = { end() { syncWriteEvents++; } };
-    const chWrite = tracingChannel('split-tunnel:output:write');
-    chWrite.subscribe(syncWriteSub);
-
-    let results;
-    try {
-      results = await writeRuleIRToFiles(
-        ir,
-        [
-          { writer: new SingboxWriter(), filePath: jsonPath },
-          { writer: new SurgeRuleSetWriter(), filePath: rulePath },
-          { writer: new CustomBannerWithoutHashWriter(), filePath: customPath },
-          { writer: new TrailingEmptyLineWriter(), filePath: trailingPath }
-        ],
-        { title: 'Sync Test', dataSources: [] },
-        { sync: true, skipCompareWhenStatic: true }
-      );
-    } finally {
-      chWrite.unsubscribe(syncWriteSub);
-    }
-
-    expect(syncWriteEvents).toEqual(3);
+    const results = await writeRuleIRToFiles(
+      ir,
+      [
+        { writer: new SingboxWriter(), filePath: jsonPath },
+        { writer: new SurgeRuleSetWriter(), filePath: rulePath },
+        { writer: new CustomBannerWithoutHashWriter(), filePath: customPath },
+        { writer: new TrailingEmptyLineWriter(), filePath: trailingPath }
+      ],
+      { title: 'Sync Test', dataSources: [] },
+      { skipCompareWhenStatic: true }
+    );
     expect(results).toEqual([
       { name: 'singbox', filePath: jsonPath, status: 'written' },
       { name: 'surge ruleset', filePath: rulePath, status: 'unchanged' },
@@ -253,16 +241,6 @@ describe('writeRuleIRToFiles', () => {
     ]);
     expect(await fsp.readFile(customPath, 'utf8')).toEqual('# Sync Test\nrule1\n');
     expect(await fsp.readFile(trailingPath, 'utf8')).toEqual('line1\n\n');
-
-    // Sync write without subscribers covers the unsubscribed sync fast path too
-    const jsonPath2 = path.join(tmpDir, 'sync/out2.json');
-    const runUnsub = await writeRuleIRToFiles(
-      ir,
-      [{ writer: new SingboxWriter(), filePath: jsonPath2 }],
-      { title: 'Sync Test' },
-      { sync: true, skipCompareWhenStatic: true }
-    );
-    expect(runUnsub).toEqual([{ name: 'singbox', filePath: jsonPath2, status: 'written' }]);
 
     // Trailing empty line writer pops trailing '' before comparing/writing and matches on subsequent run
     await fsp.writeFile(trailingPath, 'line1\n', 'utf8');

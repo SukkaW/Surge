@@ -8,16 +8,14 @@ type BuildWorkerFarm = JestWorkerFarm<BuildWorkerModule>;
 /**
  * Every thread costs ~250ms of CPU to boot (Node + @swc-node/register + the module
  * graph), and CI has 4 cores. One farm of 3 threads plus the main thread fills
- * them exactly, and 3 is enough because the two phases that use the farm do not
- * overlap and each needs at most 3 threads at once:
+ * them exactly:
  *
- *   early:  getRejectSources | getPhishingDomains | buildMicrosoftCdn -> buildCdnDownloadConf
- *   late:   writeOutput reject | reject_extra | reject_phishing -> reject-adguardhome
+ *   getRejectSources | getPhishingDomains | buildMicrosoftCdn -> buildCdnDownloadConf
  *
  * jest-worker holds a lock per in-flight call, so a 4th concurrent call queues
- * behind the first thread to free up; in the early phase that is the ~0.3s
- * cdn-download-conf job waiting for the ~0.75s microsoft-cdn job, both well
- * inside the ~2.4s the reject sources take on the critical path.
+ * behind the first thread to free up: the ~0.3s cdn-download-conf job waits
+ * for the ~0.75s microsoft-cdn job, both well inside the ~2.4s the reject
+ * sources take on the critical path.
  */
 const NUM_WORKERS = 3;
 
@@ -27,7 +25,6 @@ const NUM_WORKERS = 3;
  * worker threads keep a standalone task run alive.
  */
 export const getBuildWorkerFarm = once((): BuildWorkerFarm => createWorker<BuildWorkerModule>(require.resolve('./build.worker'), NUM_WORKERS)([
-  'writeOutput',
   'getPhishingDomains',
   'getRejectSources',
   'buildMicrosoftCdn',

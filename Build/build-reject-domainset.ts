@@ -298,7 +298,6 @@ export const buildRejectDomainSet = task(require.main === module, __filename)(as
       ],
       dataSources: rejectExtraDomainsetSources
     }),
-    // below the offload threshold: written inline, never touch the farm
     writeRuleset(span, 'reject', 'ip', rejectIP, {
       title: 'Sukka\'s Ruleset - Anti Bogus Domain',
       description: [

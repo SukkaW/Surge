@@ -3,12 +3,10 @@ import { fastIpVersion } from 'foxts/fast-ip-version';
 
 /**
  * Plain, structured-clone-friendly snapshot of all rules accumulated in a {@link RuleBuilder}.
- *
- * `domains` uses a leading `.` prefix to distinguish domain-suffix entries (matching a domain
- * and all of its subdomains) from exact domain entries.
  */
 export interface RuleIR {
   domains: string[],
+  domainSuffixes: string[],
   domainKeywords: string[],
   whitelistKeywords: string[],
   domainWildcards: string[],
@@ -364,17 +362,20 @@ export class RuleBuilder {
     return this;
   }
 
-  dumpDomains(): string[] {
-    const domains: string[] = [];
-    this.domainTrie.dump((domain, includeSubdomain) => {
-      domains.push(includeSubdomain ? '.' + domain : domain);
-    });
-    return domains;
-  }
-
   toIR(): RuleIR {
+    const domains: string[] = [];
+    const domainSuffixes: string[] = [];
+    this.domainTrie.dump((domain, includeSubdomain) => {
+      if (includeSubdomain) {
+        domainSuffixes.push(domain);
+      } else {
+        domains.push(domain);
+      }
+    });
+
     return {
-      domains: this.dumpDomains(),
+      domains,
+      domainSuffixes,
       domainKeywords: Array.from(this.domainKeywords),
       whitelistKeywords: Array.from(this.whitelistKeywords),
       domainWildcards: Array.from(this.domainWildcards),

@@ -51,23 +51,8 @@ async function compareWithPreviousOutput(
 
 export async function writeLinesToFile(
   lines: string[],
-  filePath: string,
-  sync: boolean
+  filePath: string
 ): Promise<void> {
-  if (sync) {
-    const runSync = (): void => {
-      const body = fastStringArrayJoin(lines, '\n') + '\n';
-      fs.mkdirSync(path.dirname(filePath), { recursive: true });
-      fs.writeFileSync(filePath, body, 'utf8');
-    };
-    if (writeFileChannel.hasSubscribers) {
-      writeFileChannel.traceSync(runSync, { filePath, sync: true });
-      return;
-    }
-    runSync();
-    return;
-  }
-
   const runAsync = async (): Promise<void> => {
     const body = fastStringArrayJoin(lines, '\n') + '\n';
     const dir = path.dirname(filePath);
@@ -78,7 +63,7 @@ export async function writeLinesToFile(
   };
 
   if (writeFileChannel.hasSubscribers) {
-    await writeFileChannel.tracePromise(runAsync, { filePath, sync: false });
+    await writeFileChannel.tracePromise(runAsync, { filePath });
     return;
   }
   await runAsync();
@@ -87,14 +72,13 @@ export async function writeLinesToFile(
 export async function compareAndWriteLinesToFile(
   lines: string[],
   filePath: string,
-  contentHash: string | null,
-  sync: boolean
+  contentHash: string | null
 ): Promise<'created' | 'updated' | 'unchanged'> {
   const outcome = await compareWithPreviousOutput(lines, filePath, contentHash);
   if (outcome === 'equal') {
     return 'unchanged';
   }
 
-  await writeLinesToFile(lines, filePath, sync);
+  await writeLinesToFile(lines, filePath);
   return outcome === 'missing' ? 'created' : 'updated';
 }

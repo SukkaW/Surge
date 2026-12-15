@@ -5,8 +5,7 @@ export interface WriteIRTraceContext {
 }
 
 export interface OutputFilesTraceContext {
-  targetCount: number,
-  sync: boolean
+  targetCount: number
 }
 
 export interface TargetTraceContext {
@@ -19,8 +18,7 @@ export interface CompareTraceContext {
 }
 
 export interface WriteFileTraceContext {
-  filePath: string,
-  sync: boolean
+  filePath: string
 }
 
 export const writeIRChannel = tracingChannel<WriteIRTraceContext>('split-tunnel:output:write-ir');
