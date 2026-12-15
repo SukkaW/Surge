@@ -1,11 +1,13 @@
 import path from 'node:path';
+import { RuleBuilder } from 'split-tunnel/ir';
+import { ingestSurgeDomainset } from 'split-tunnel/ingest/surge';
 
 import tldts from 'tldts-experimental';
 import { SpanCategory, task } from './trace';
 import { SHARED_DESCRIPTION } from './constants/description';
 import { readFileIntoProcessedArray } from './lib/fetch-text-by-line';
 
-import { DomainsetOutput } from './lib/rules/domainset';
+import { writeDomainset } from './lib/rules/output';
 import { OUTPUT_SURGE_DIR, SOURCE_DIR } from './constants/dir';
 import { $$fetch } from './lib/fetch-retry';
 
@@ -70,16 +72,28 @@ const getLibrespeedBackendsPromise = $$fetch('https://speedtest-net-servers.cdn.
   }, []));
 
 export const buildSpeedtestDomainSet = task(require.main === module, __filename)(
-  async (span) => new DomainsetOutput(span, 'speedtest')
-    .withTitle('Sukka\'s Ruleset - Speedtest Domains')
-    .appendDescription(
-      SHARED_DESCRIPTION,
-      '',
-      'This file contains common speedtest endpoints.'
-    )
-    .addFromDomainset(readFileIntoProcessedArray(path.resolve(SOURCE_DIR, 'domainset/speedtest.conf')))
-    .addFromDomainset(readFileIntoProcessedArray(path.resolve(OUTPUT_SURGE_DIR, 'domainset/speedtest.conf')))
-    .bulkAddDomain(await span.traceChildPromise('get speedtest.net servers', getSpeedtestHostsGroupsPromise, SpanCategory.Network))
-    .bulkAddDomain(await span.traceChildPromise('get librespeed backends', getLibrespeedBackendsPromise, SpanCategory.Network))
-    .write()
+  async (span) => {
+    const [localSpeedtest, prevSpeedtest, speedtestHosts, librespeedBackends] = await Promise.all([
+      readFileIntoProcessedArray(path.resolve(SOURCE_DIR, 'domainset/speedtest.conf')),
+      readFileIntoProcessedArray(path.resolve(OUTPUT_SURGE_DIR, 'domainset/speedtest.conf')),
+      span.traceChildPromise('get speedtest.net servers', getSpeedtestHostsGroupsPromise, SpanCategory.Network),
+      span.traceChildPromise('get librespeed backends', getLibrespeedBackendsPromise, SpanCategory.Network)
+    ]);
+
+    const builder = new RuleBuilder();
+    ingestSurgeDomainset(builder, localSpeedtest);
+    ingestSurgeDomainset(builder, prevSpeedtest);
+    builder
+      .bulkAddDomain(speedtestHosts)
+      .bulkAddDomain(librespeedBackends);
+
+    return writeDomainset(span, 'speedtest', builder, {
+      title: 'Sukka\'s Ruleset - Speedtest Domains',
+      description: [
+        ...SHARED_DESCRIPTION,
+        '',
+        'This file contains common speedtest endpoints.'
+      ]
+    });
+  }
 );

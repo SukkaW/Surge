@@ -1,6 +1,8 @@
 import { appendSetElementsToArray } from 'foxts/append-set-elements-to-array';
 import { fastIpVersion } from 'foxts/fast-ip-version';
 import { RuleWriter } from '../writer.ts';
+import type { RuleOutputMetadata } from '../writer.ts';
+import { formatHashBanner } from './hash-banner.ts';
 
 export class LegacyClashPremiumRuleSetWriter extends RuleWriter {
   public readonly name = 'legacy clash premium classic ruleset';
@@ -9,6 +11,15 @@ export class LegacyClashPremiumRuleSetWriter extends RuleWriter {
 
   public toLines(): string[] {
     return this.result;
+  }
+
+  // eslint-disable-next-line @typescript-eslint/class-methods-use-this -- overrides RuleWriter#formatBanner
+  public override formatBanner(
+    metadata: RuleOutputMetadata,
+    content: string[],
+    getContentHash?: () => string
+  ): string[] {
+    return formatHashBanner(metadata, content, getContentHash?.() ?? null);
   }
 
   override writeDomain(domain: string): void {

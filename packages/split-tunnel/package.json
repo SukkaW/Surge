@@ -65,6 +65,12 @@
       "require": "./dist/writer/adguardhome.js",
       "default": "./dist/writer/adguardhome.js"
     },
+    "./output": {
+      "types": "./dist/output.d.ts",
+      "import": "./dist/output.mjs",
+      "require": "./dist/output.js",
+      "default": "./dist/output.js"
+    },
     "./package.json": "./package.json"
   },
   "scripts": {

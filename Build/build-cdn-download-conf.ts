@@ -1,10 +1,12 @@
 import path from 'node:path';
+import { RuleBuilder } from 'split-tunnel/ir';
+import { ingestSurgeDomainset } from 'split-tunnel/ingest/surge';
 import { readFileIntoProcessedArray, fetchRemoteTextByLine } from './lib/fetch-text-by-line';
 import { SpanCategory, task } from './trace';
 import { SHARED_DESCRIPTION } from './constants/description';
 import { appendArrayInPlace } from 'foxts/append-array-in-place';
 import { SOURCE_DIR } from './constants/dir';
-import { DomainsetOutput } from './lib/rules/domainset';
+import { writeDomainset } from './lib/rules/output';
 import { CRASHLYTICS_WHITELIST } from './constants/reject-data-source';
 import { HostnameTrie } from 'hntrie';
 import { $$fetch } from './lib/fetch-retry';
@@ -93,26 +95,30 @@ export const buildCdnDownloadConf = task(require.main === module, __filename)(as
   // we have whitelisted the crashlytics domain, and we also want to put it in CDN policy
   appendArrayInPlace(cdnDomainsList, CRASHLYTICS_WHITELIST);
 
+  const cdnBuilder = new RuleBuilder();
+  ingestSurgeDomainset(cdnBuilder, cdnDomainsList);
+  cdnBuilder.bulkAddDomainSuffix(IPFSDomains);
+
+  const downloadBuilder = new RuleBuilder();
+  ingestSurgeDomainset(downloadBuilder, downloadDomainSet);
+
   return Promise.all([
-    new DomainsetOutput(span, 'cdn')
-      .withTitle('Sukka\'s Ruleset - CDN Domains')
-      .appendDescription(SHARED_DESCRIPTION)
-      .appendDescription(
+    writeDomainset(span, 'cdn', cdnBuilder, {
+      title: 'Sukka\'s Ruleset - CDN Domains',
+      description: [
+        ...SHARED_DESCRIPTION,
         '',
         'This file contains object storage and static assets CDN domains.'
-      )
-      .addFromDomainset(cdnDomainsList)
-      .bulkAddDomainSuffix(IPFSDomains)
-      .write(),
+      ]
+    }),
 
-    new DomainsetOutput(span, 'download')
-      .withTitle('Sukka\'s Ruleset - Large Files Hosting Domains')
-      .appendDescription(SHARED_DESCRIPTION)
-      .appendDescription(
+    writeDomainset(span, 'download', downloadBuilder, {
+      title: 'Sukka\'s Ruleset - Large Files Hosting Domains',
+      description: [
+        ...SHARED_DESCRIPTION,
         '',
         'This file contains domains for software updating & large file hosting.'
-      )
-      .addFromDomainset(downloadDomainSet)
-      .write()
+      ]
+    })
   ]);
 });

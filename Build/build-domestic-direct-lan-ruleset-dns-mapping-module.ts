@@ -11,8 +11,12 @@ import { SHARED_DESCRIPTION } from './constants/description';
 import { once } from 'foxts/once';
 import * as yaml from 'yaml';
 import { appendArrayInPlace } from 'foxts/append-array-in-place';
+import { RuleBuilder } from 'split-tunnel/ir';
+import { ingestSurgeRuleset } from 'split-tunnel/ingest/surge';
+import { ClashClassicRuleSetWriter } from 'split-tunnel/writer/clash';
+import { SurgeRuleSetWriter } from 'split-tunnel/writer/surge';
 import { OUTPUT_INTERNAL_DIR, OUTPUT_MODULES_DIR, OUTPUT_MODULES_RULES_DIR, SOURCE_DIR } from './constants/dir';
-import { MihomoNameserverPolicyOutput, RulesetOutput, SurgeOnlyRulesetOutput } from './lib/rules/ruleset';
+import { seedMarker, writeRuleset, writeTargets } from './lib/rules/output';
 import { $$fetch } from './lib/fetch-retry';
 
 export function createGetDnsMappingRule(allowWildcard: boolean) {
@@ -90,44 +94,52 @@ export const buildDomesticRuleset = task(require.main === module, __filename)(as
 
   const dataset: Array<[name: string, mapping: DNSMapping]> = ([DOH_BOOTSTRAP, DOMESTICS, DIRECTS, LAN, HOSTS] as const).flatMap(Object.entries);
 
+  const domesticsBuilder = new RuleBuilder();
+  ingestSurgeRuleset(domesticsBuilder, domestics);
+
+  const domesticCdnBuilder = new RuleBuilder();
+  ingestSurgeRuleset(domesticCdnBuilder, domesticCdn);
+
+  const directsBuilder = new RuleBuilder();
+  ingestSurgeRuleset(directsBuilder, directs);
+
+  const lansBuilder = new RuleBuilder();
+  ingestSurgeRuleset(lansBuilder, lans);
+
   return Promise.all([
-    new RulesetOutput(span, 'domestic', 'non_ip')
-      .withTitle('Sukka\'s Ruleset - Domestic Domains')
-      .appendDescription(
-        SHARED_DESCRIPTION,
+    writeRuleset(span, 'domestic', 'non_ip', domesticsBuilder, {
+      title: 'Sukka\'s Ruleset - Domestic Domains',
+      description: [
+        ...SHARED_DESCRIPTION,
         '',
         'This file contains known addresses that are avaliable in the Mainland China.'
-      )
-      .addFromRuleset(domestics)
-      .write(),
-    new RulesetOutput(span, 'domestic_cdn', 'non_ip')
-      .withTitle('Sukka\'s Ruleset - Domestic CDN Domains')
-      .appendDescription(
-        SHARED_DESCRIPTION,
+      ]
+    }),
+    writeRuleset(span, 'domestic_cdn', 'non_ip', domesticCdnBuilder, {
+      title: 'Sukka\'s Ruleset - Domestic CDN Domains',
+      description: [
+        ...SHARED_DESCRIPTION,
         '',
         'This file contains CDN domains of domestic services that have somewhat optimal performance both in China and abroad.',
         'All entries are included in the domestic ruleset as well.'
-      )
-      .addFromRuleset(domesticCdn)
-      .write(),
-    new RulesetOutput(span, 'direct', 'non_ip')
-      .withTitle('Sukka\'s Ruleset - Direct Rules')
-      .appendDescription(
-        SHARED_DESCRIPTION,
+      ]
+    }),
+    writeRuleset(span, 'direct', 'non_ip', directsBuilder, {
+      title: 'Sukka\'s Ruleset - Direct Rules',
+      description: [
+        ...SHARED_DESCRIPTION,
         '',
         'This file contains domains and process that should not be proxied.'
-      )
-      .addFromRuleset(directs)
-      .write(),
-    new RulesetOutput(span, 'lan', 'non_ip')
-      .withTitle('Sukka\'s Ruleset - LAN')
-      .appendDescription(
-        SHARED_DESCRIPTION,
+      ]
+    }),
+    writeRuleset(span, 'lan', 'non_ip', lansBuilder, {
+      title: 'Sukka\'s Ruleset - LAN',
+      description: [
+        ...SHARED_DESCRIPTION,
         '',
         'This file includes rules for LAN DOMAIN and reserved TLDs.'
-      )
-      .addFromRuleset(lans)
-      .write(),
+      ]
+    }),
 
     buildLANCacheRuleset(span),
     ...dataset.map(([name, { ruleset, domains }]) => {
@@ -135,34 +147,8 @@ export const buildDomesticRuleset = task(require.main === module, __filename)(as
         return;
       }
 
-      const surgeOutput = new SurgeOnlyRulesetOutput(
-        span,
-        name.toLowerCase(),
-        'sukka_local_dns_mapping',
-        OUTPUT_MODULES_RULES_DIR
-      )
-        .withTitle(`Sukka's Ruleset - Local DNS Mapping (${name})`)
-        .appendDescription(
-          SHARED_DESCRIPTION,
-          '',
-          'This is an internal rule that is only referenced by sukka_local_dns_mapping.sgmodule',
-          'Do not use this file in your Rule section, all entries are included in non_ip/domestic.conf already.'
-        );
-
-      const mihomoOutput = new MihomoNameserverPolicyOutput(
-        span,
-        name.toLowerCase(),
-        'mihomo_nameserver_policy',
-        OUTPUT_INTERNAL_DIR
-      )
-        .withTitle(`Sukka's Ruleset - Local DNS Mapping for Mihomo NameServer Policy (${name})`)
-        .appendDescription(
-          SHARED_DESCRIPTION,
-          '',
-          'This ruleset is only used for mihomo\'s nameserver-policy feature, which',
-          'is similar to the RULE-SET referenced by sukka_local_dns_mapping.sgmodule.',
-          'Do not use this file in your Rule section, all entries are included in non_ip/domestic.conf already.'
-        );
+      const id = name.toLowerCase();
+      const builder = new RuleBuilder();
 
       domains.forEach((domain) => {
         const isWildcard = domain.includes('*') || domain.includes('?');
@@ -170,42 +156,72 @@ export const buildDomesticRuleset = task(require.main === module, __filename)(as
           case '$': {
             const d = domain.slice(1);
             if (isWildcard) {
-              surgeOutput.addDomainWildcard(d);
-              mihomoOutput.addDomainWildcard(d);
+              builder.addDomainWildcard(d);
             } else {
-              surgeOutput.addDomain(d);
-              mihomoOutput.addDomain(d);
+              builder.addDomain(d);
             }
             break;
           }
           case '+': {
             const d = domain.slice(1);
             if (isWildcard) {
-              surgeOutput.addDomainWildcard(`*.${d}`);
-              mihomoOutput.addDomainWildcard(`*.${d}`);
+              builder.addDomainWildcard(`*.${d}`);
             } else {
-              surgeOutput.addDomainSuffix(d);
-              mihomoOutput.addDomainSuffix(d);
+              builder.addDomainSuffix(d);
             }
             break;
           }
           default:
             if (isWildcard) {
-              surgeOutput.addDomainWildcard(domain);
-              surgeOutput.addDomainWildcard(`*.${domain}`);
-              mihomoOutput.addDomainWildcard(domain);
-              mihomoOutput.addDomainWildcard(`*.${domain}`);
+              builder.addDomainWildcard(domain);
+              builder.addDomainWildcard(`*.${domain}`);
             } else {
-              surgeOutput.addDomainSuffix(domain);
-              mihomoOutput.addDomainSuffix(domain);
+              builder.addDomainSuffix(domain);
             }
             break;
         }
       });
 
+      const ir = builder.toIR();
+
       return Promise.all([
-        surgeOutput.write(),
-        mihomoOutput.write()
+        writeTargets(
+          span,
+          id,
+          ir,
+          [{
+            writer: seedMarker(new SurgeRuleSetWriter()),
+            filePath: path.join(OUTPUT_MODULES_RULES_DIR, 'sukka_local_dns_mapping', `${id}.conf`)
+          }],
+          {
+            title: `Sukka's Ruleset - Local DNS Mapping (${name})`,
+            description: [
+              ...SHARED_DESCRIPTION,
+              '',
+              'This is an internal rule that is only referenced by sukka_local_dns_mapping.sgmodule',
+              'Do not use this file in your Rule section, all entries are included in non_ip/domestic.conf already.'
+            ]
+          }
+        ),
+        writeTargets(
+          span,
+          id,
+          ir,
+          [{
+            writer: seedMarker(new ClashClassicRuleSetWriter()),
+            filePath: path.join(OUTPUT_INTERNAL_DIR, 'mihomo_nameserver_policy', `${id}.txt`)
+          }],
+          {
+            title: `Sukka's Ruleset - Local DNS Mapping for Mihomo NameServer Policy (${name})`,
+            description: [
+              ...SHARED_DESCRIPTION,
+              '',
+              'This ruleset is only used for mihomo\'s nameserver-policy feature, which',
+              'is similar to the RULE-SET referenced by sukka_local_dns_mapping.sgmodule.',
+              'Do not use this file in your Rule section, all entries are included in non_ip/domestic.conf already.'
+            ]
+          }
+        )
       ]);
     }),
 
@@ -406,34 +422,7 @@ async function buildLANCacheRuleset(span: Span) {
     )
   ).flat();
 
-  const surgeOutput = new SurgeOnlyRulesetOutput(
-    span,
-    'lancache',
-    'sukka_local_dns_mapping',
-    OUTPUT_MODULES_RULES_DIR
-  )
-    .withTitle('Sukka\'s Ruleset - Local DNS Mapping (lancache)')
-    .appendDescription(
-      SHARED_DESCRIPTION,
-      '',
-      'This is an internal rule that is only referenced by sukka_local_dns_mapping.sgmodule',
-      'Do not use this file in your Rule section.'
-    );
-
-  const mihomoOutput = new MihomoNameserverPolicyOutput(
-    span,
-    'lancache',
-    'mihomo_nameserver_policy',
-    OUTPUT_INTERNAL_DIR
-  )
-    .withTitle('Sukka\'s Ruleset - Local DNS Mapping for Mihomo NameServer Policy (lancache)')
-    .appendDescription(
-      SHARED_DESCRIPTION,
-      '',
-      'This ruleset is only used for mihomo\'s nameserver-policy feature, which',
-      'is similar to the RULE-SET referenced by sukka_local_dns_mapping.sgmodule.',
-      'Do not use this file in your Rule section.'
-    );
+  const builder = new RuleBuilder();
 
   for (let i = 0, len = allDomains.length; i < len; i++) {
     const domain = allDomains[i];
@@ -441,25 +430,58 @@ async function buildLANCacheRuleset(span: Span) {
     if (domain.includes('*')) {
       // If only *. prefix is used, we can convert it to DOMAIN-SUFFIX
       if (domain.startsWith('*.') && !domain.slice(2).includes('*')) {
-        const domainSuffix = domain.slice(2);
-        surgeOutput.addDomainSuffix(domainSuffix);
-        mihomoOutput.addDomainSuffix(domainSuffix);
+        builder.addDomainSuffix(domain.slice(2));
         continue;
       }
 
-      surgeOutput.addDomainWildcard(domain);
-      mihomoOutput.addDomainWildcard(domain);
+      builder.addDomainWildcard(domain);
       continue;
     }
 
-    surgeOutput.addDomain(domain);
-    mihomoOutput.addDomain(domain);
+    builder.addDomain(domain);
   }
+
+  const ir = builder.toIR();
 
   childSpan.stop();
 
   return Promise.all([
-    surgeOutput.write(),
-    mihomoOutput.write()
+    writeTargets(
+      span,
+      'lancache',
+      ir,
+      [{
+        writer: seedMarker(new SurgeRuleSetWriter()),
+        filePath: path.join(OUTPUT_MODULES_RULES_DIR, 'sukka_local_dns_mapping', 'lancache.conf')
+      }],
+      {
+        title: 'Sukka\'s Ruleset - Local DNS Mapping (lancache)',
+        description: [
+          ...SHARED_DESCRIPTION,
+          '',
+          'This is an internal rule that is only referenced by sukka_local_dns_mapping.sgmodule',
+          'Do not use this file in your Rule section.'
+        ]
+      }
+    ),
+    writeTargets(
+      span,
+      'lancache',
+      ir,
+      [{
+        writer: seedMarker(new ClashClassicRuleSetWriter()),
+        filePath: path.join(OUTPUT_INTERNAL_DIR, 'mihomo_nameserver_policy', 'lancache.txt')
+      }],
+      {
+        title: 'Sukka\'s Ruleset - Local DNS Mapping for Mihomo NameServer Policy (lancache)',
+        description: [
+          ...SHARED_DESCRIPTION,
+          '',
+          'This ruleset is only used for mihomo\'s nameserver-policy feature, which',
+          'is similar to the RULE-SET referenced by sukka_local_dns_mapping.sgmodule.',
+          'Do not use this file in your Rule section.'
+        ]
+      }
+    )
   ]);
 }

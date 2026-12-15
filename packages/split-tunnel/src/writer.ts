@@ -5,6 +5,15 @@ import { Counter } from 'foxts/counter';
 import { createRetrieKeywordFilter as createKeywordFilter } from 'foxts/retrie';
 import type { RuleIR } from './ir.ts';
 
+export interface RuleOutputMetadata {
+  title: string,
+  description?: readonly string[],
+  date?: Date,
+  license?: string,
+  homepage?: string,
+  expires?: string
+}
+
 export type RuleKind =
   | 'domain'
   | 'domain-suffix'
@@ -118,6 +127,15 @@ export abstract class RuleWriter {
   }
 
   public abstract toLines(): string[] | null;
+
+  // eslint-disable-next-line @typescript-eslint/class-methods-use-this -- overridable base method
+  public formatBanner(
+    _metadata: RuleOutputMetadata,
+    _content: string[],
+    _getContentHash?: () => string
+  ): string[] | null {
+    return null;
+  }
 }
 
 /**

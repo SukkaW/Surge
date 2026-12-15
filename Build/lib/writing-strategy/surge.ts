@@ -1,49 +1,13 @@
 import { RuleWriter } from 'split-tunnel/writer';
-import { SurgeDomainSetWriter, SurgeRuleSetWriter } from 'split-tunnel/writer/surge';
 import { isProbablyIpv4 } from 'foxts/is-probably-ip';
 import picocolors from 'picocolors';
-import { BaseWriteStrategy } from './base';
 import { normalizeDomain } from '../normalize-domain';
-import { OUTPUT_MODULES_DIR, OUTPUT_SURGE_DIR } from '../../constants/dir';
-import { withBannerArray, withIdentityContent } from '../misc';
-import { MARKER_DOMAIN } from '../../constants/description';
 
 const rChar = /([a-z])\?/g;
 const rWildcard = /\*+/g;
 const rPattern = /\((?:([^()|]+)\|)+([^()|]*)\)/g;
 
-export class SurgeDomainSet extends BaseWriteStrategy {
-  readonly fileExtension = 'conf';
-  type = 'domainset';
-
-  public readonly writer = new SurgeDomainSetWriter();
-
-  constructor(outputDir = OUTPUT_SURGE_DIR) {
-    super(outputDir);
-    this.writer.writeDomain(MARKER_DOMAIN);
-  }
-
-  withPadding = withBannerArray;
-}
-
-export class SurgeRuleSet extends BaseWriteStrategy {
-  readonly fileExtension = 'conf';
-
-  public readonly writer = new SurgeRuleSetWriter();
-
-  constructor(
-    /** Surge RULE-SET can be both ip or non_ip, so this needs to be specified */
-    public readonly type: 'ip' | 'non_ip' | (string & {}),
-    public readonly outputDir = OUTPUT_SURGE_DIR
-  ) {
-    super(outputDir);
-    this.writer.writeDomain(MARKER_DOMAIN);
-  }
-
-  withPadding = withBannerArray;
-}
-
-class SurgeMitmSgmoduleWriter extends RuleWriter {
+export class SurgeMitmSgmoduleWriter extends RuleWriter {
   public readonly name = 'surge sgmodule';
 
   private readonly rules = new Set<string>();
@@ -149,22 +113,5 @@ class SurgeMitmSgmoduleWriter extends RuleWriter {
     for (let i = 0, len = parsed.length; i < len; i++) {
       this.rules.add(parsed[i][1]);
     }
-  }
-}
-
-export class SurgeMitmSgmodule extends BaseWriteStrategy {
-  readonly fileExtension = 'sgmodule';
-  readonly type = '';
-
-  public readonly writer = new SurgeMitmSgmoduleWriter();
-
-  // #!desc only carries a size derived from the rules, no volatile date
-  protected override readonly skipCompareOnCI = true;
-
-  withPadding = withIdentityContent;
-
-  constructor(moduleName: string, outputDir = OUTPUT_MODULES_DIR) {
-    super(outputDir);
-    this.withFilename(moduleName);
   }
 }

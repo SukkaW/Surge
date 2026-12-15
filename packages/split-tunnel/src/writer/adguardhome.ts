@@ -1,5 +1,7 @@
 import { escapeRegexp } from 'fast-escape-regexp';
+import { appendArrayInPlace } from 'foxts/append-array-in-place';
 import { RuleWriter } from '../writer.ts';
+import type { RuleOutputMetadata } from '../writer.ts';
 
 export class AdGuardHomeWriter extends RuleWriter {
   public readonly name = 'adguardhome';
@@ -8,6 +10,43 @@ export class AdGuardHomeWriter extends RuleWriter {
 
   public toLines(): string[] {
     return this.result;
+  }
+
+  // eslint-disable-next-line @typescript-eslint/class-methods-use-this -- overrides RuleWriter#formatBanner
+  public override formatBanner(
+    metadata: RuleOutputMetadata,
+    content: string[],
+    getContentHash?: () => string
+  ): string[] {
+    const date = metadata.date ?? new Date();
+    const description = metadata.description ?? [];
+    const contentHash = getContentHash?.() ?? null;
+    const result: string[] = [
+      `! Title: ${metadata.title}`,
+      '! Last modified: ' + date.toUTCString()
+    ];
+
+    if (metadata.expires) {
+      result.push(`! Expires: ${metadata.expires}`);
+    }
+    if (metadata.license) {
+      result.push(`! License: ${metadata.license}`);
+    }
+    if (metadata.homepage) {
+      result.push(`! Homepage: ${metadata.homepage}`);
+    }
+
+    result.push(`! Description: ${description.join(' ')}`);
+
+    if (contentHash) {
+      result.push(`! ${contentHash}`);
+    }
+
+    result.push('!');
+    appendArrayInPlace(result, content);
+    result.push('! EOF');
+
+    return result;
   }
 
   override writeDomain(domain: string): void {

@@ -1,34 +1,42 @@
 // @ts-check
+import { RuleBuilder } from 'split-tunnel/ir';
+import { ingestSurgeRuleset } from 'split-tunnel/ingest/surge';
 import type { Span } from './trace';
 import { task } from './trace';
 
 import { ALL, NORTH_AMERICA, EU, HK, TW, JP, KR } from '../Source/stream';
 import { SHARED_DESCRIPTION } from './constants/description';
-import { RulesetOutput } from './lib/rules/ruleset';
+import { writeRuleset } from './lib/rules/output';
 
 function createRulesetForStreamService(
   span: Span,
   fileId: string, title: string,
   streamServices: Array<import('../Source/stream').StreamService>
 ) {
+  const description = [
+    ...SHARED_DESCRIPTION,
+    '',
+    ...streamServices.map((i) => `- ${i.name}`)
+  ];
+
+  const nonIpBuilder = new RuleBuilder();
+  ingestSurgeRuleset(nonIpBuilder, streamServices.flatMap((i) => i.rules));
+
+  const ipBuilder = new RuleBuilder()
+    .bulkAddCidr4(streamServices.flatMap(i => i.ip?.v4 ?? []), true)
+    .bulkAddCidr6(streamServices.flatMap(i => i.ip?.v6 ?? []), true);
+
   return [
     // Domains
-    new RulesetOutput(span, fileId, 'non_ip')
-      .withTitle(`Sukka's Ruleset - Stream Services: ${title}`)
-      .appendDescription(SHARED_DESCRIPTION)
-      .appendDescription('')
-      .appendDescription(streamServices.map((i) => `- ${i.name}`))
-      .addFromRuleset(streamServices.flatMap((i) => i.rules))
-      .write(),
+    writeRuleset(span, fileId, 'non_ip', nonIpBuilder, {
+      title: `Sukka's Ruleset - Stream Services: ${title}`,
+      description
+    }),
     // IP
-    new RulesetOutput(span, fileId, 'ip')
-      .withTitle(`Sukka's Ruleset - Stream Services IPs: ${title}`)
-      .appendDescription(SHARED_DESCRIPTION)
-      .appendDescription('')
-      .appendDescription(streamServices.map((i) => `- ${i.name}`))
-      .bulkAddCIDR4NoResolve(streamServices.flatMap(i => i.ip?.v4 ?? []))
-      .bulkAddCIDR6NoResolve(streamServices.flatMap(i => i.ip?.v6 ?? []))
-      .write()
+    writeRuleset(span, fileId, 'ip', ipBuilder, {
+      title: `Sukka's Ruleset - Stream Services IPs: ${title}`,
+      description
+    })
   ];
 }
 

@@ -7,10 +7,9 @@ import { DOMESTICS, DOH_BOOTSTRAP } from '../Source/non_ip/domestic';
 import * as yaml from 'yaml';
 import { OUTPUT_INTERNAL_DIR, OUTPUT_MODULES_DIR } from './constants/dir';
 import { appendArrayInPlace } from 'foxts/append-array-in-place';
-import { SHARED_DESCRIPTION } from './constants/description';
+import { RuleBuilder } from 'split-tunnel/ir';
+import { ingestSurgeRuleset } from 'split-tunnel/ingest/surge';
 import { createGetDnsMappingRule } from './build-domestic-direct-lan-ruleset-dns-mapping-module';
-import { ClashDomainSet } from './lib/writing-strategy/clash';
-import { FileOutput } from './lib/rules/base';
 
 const HOSTNAMES = [
   // Network Detection, Captive Portal
@@ -49,16 +48,7 @@ const HOSTNAMES = [
 
 export const buildAlwaysRealIPModule = task(require.main === module, __filename)(async (span) => {
   const surge: string[] = [];
-  const clashFakeIpFilter = new FileOutput(span, 'clash_fake_ip_filter')
-    .withTitle('Sukka\'s Ruleset - Always Real IP Plus')
-    .withDescription([
-      ...SHARED_DESCRIPTION,
-      '',
-      'Clash.Meta fake-ip-filter as ruleset'
-    ])
-    .withStrategies([
-      new ClashDomainSet('domainset')
-    ]);
+  const clashFakeIpFilter = new RuleBuilder();
 
   // Intranet, Router Setup, and mant more
   const dataset = [DIRECTS, LAN, DOMESTICS, DOH_BOOTSTRAP].reduce<DNSMapping[]>((acc, item) => {
@@ -75,7 +65,7 @@ export const buildAlwaysRealIPModule = task(require.main === module, __filename)
 
   for (let i = 0, len = dataset.length; i < len; i++) {
     const { domains } = dataset[i];
-    clashFakeIpFilter.addFromRuleset(domains.flatMap(getDnsMappingRuleWithoutWildcard));
+    ingestSurgeRuleset(clashFakeIpFilter, domains.flatMap(getDnsMappingRuleWithoutWildcard));
   }
 
   return Promise.all([

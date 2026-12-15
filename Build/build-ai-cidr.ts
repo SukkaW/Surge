@@ -1,10 +1,12 @@
 import path from 'node:path';
 import { fastIpVersion } from 'foxts/fast-ip-version';
+import { RuleBuilder } from 'split-tunnel/ir';
+import { ingestSurgeRuleset } from 'split-tunnel/ingest/surge';
 import { SHARED_DESCRIPTION } from './constants/description';
 import { SOURCE_DIR } from './constants/dir';
 import { $$fetch } from './lib/fetch-retry';
 import { readFileIntoProcessedArray } from './lib/fetch-text-by-line';
-import { RulesetOutput } from './lib/rules/ruleset';
+import { writeRuleset } from './lib/rules/output';
 import { SpanCategory, task } from './trace';
 
 const OPENAI_VOICE_IP_URL = 'https://openai.com/chatgpt-voice.json';
@@ -69,22 +71,28 @@ function parseOpenAIVoiceJSON(data: unknown) {
 }
 
 export const buildAICIDR = task(require.main === module, __filename)(async (span) => {
-  const { cidr4, cidr6, lastUpdated } = await span.traceChildAsync('get OpenAI Voice IP ranges', async () => {
-    const response = await $$fetch(OPENAI_VOICE_IP_URL);
-    return parseOpenAIVoiceJSON(await response.json());
-  }, SpanCategory.Network);
+  const [{ cidr4, cidr6, lastUpdated }, localRules] = await Promise.all([
+    span.traceChildAsync('get OpenAI Voice IP ranges', async () => {
+      const response = await $$fetch(OPENAI_VOICE_IP_URL);
+      return parseOpenAIVoiceJSON(await response.json());
+    }, SpanCategory.Network),
+    localAIIPRulesetPromise
+  ]);
 
-  return new RulesetOutput(span, 'ai', 'ip')
-    .withTitle('Sukka\'s Ruleset - AI IP CIDR')
-    .appendDescription(
-      SHARED_DESCRIPTION,
+  const builder = new RuleBuilder();
+  ingestSurgeRuleset(builder, localRules);
+  builder
+    .bulkAddCidr4(cidr4, true)
+    .bulkAddCidr6(cidr6, true);
+
+  return writeRuleset(span, 'ai', 'ip', builder, {
+    title: 'Sukka\'s Ruleset - AI IP CIDR',
+    description: [
+      ...SHARED_DESCRIPTION,
       '',
       'This file contains IP ranges used by AI services, including ChatGPT Voice.'
-    )
-    // .withDate(lastUpdated) // With local source, we no longer use the upstream date for file date
-    .appendDataSource(`${OPENAI_VOICE_IP_URL} (last updated: ${lastUpdated.toISOString()})`)
-    .addFromRuleset(localAIIPRulesetPromise)
-    .bulkAddCIDR4NoResolve(cidr4)
-    .bulkAddCIDR6NoResolve(cidr6)
-    .write();
+    ],
+    // date: lastUpdated, // With local source, we no longer use the upstream date for file date
+    dataSources: [`${OPENAI_VOICE_IP_URL} (last updated: ${lastUpdated.toISOString()})`]
+  });
 });

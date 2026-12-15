@@ -1,5 +1,7 @@
 import { appendSetElementsToArray } from 'foxts/append-set-elements-to-array';
 import { RuleWriter } from '../writer.ts';
+import type { RuleOutputMetadata } from '../writer.ts';
+import { formatHashBanner } from './hash-banner.ts';
 
 export class SurfboardRuleSetWriter extends RuleWriter {
   public readonly name = 'surfboard for android ruleset';
@@ -8,6 +10,15 @@ export class SurfboardRuleSetWriter extends RuleWriter {
 
   public toLines(): string[] {
     return this.result;
+  }
+
+  // eslint-disable-next-line @typescript-eslint/class-methods-use-this -- overrides RuleWriter#formatBanner
+  public override formatBanner(
+    metadata: RuleOutputMetadata,
+    content: string[],
+    getContentHash?: () => string
+  ): string[] {
+    return formatHashBanner(metadata, content, getContentHash?.() ?? null);
   }
 
   override writeDomain(domain: string): void {

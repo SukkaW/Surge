@@ -1,7 +1,8 @@
 // @ts-check
+import { RuleBuilder } from 'split-tunnel/ir';
 import { SpanCategory, task } from './trace';
 import { SHARED_DESCRIPTION } from './constants/description';
-import { RulesetOutput } from './lib/rules/ruleset';
+import { writeRuleset } from './lib/rules/output';
 import { $$fetch } from './lib/fetch-retry';
 import { createReadlineInterfaceFromResponse } from './lib/fetch-text-by-line';
 import { fastIpVersion } from 'foxts/fast-ip-version';
@@ -56,16 +57,18 @@ const buildTelegramCIDR = task(require.main === module, 'build-telegram-cidr')(a
     ' - https://core.telegram.org/resources/cidr.txt'
   ];
 
-  return new RulesetOutput(span, 'telegram', 'ip')
-    .withTitle('Sukka\'s Ruleset - Telegram IP CIDR')
-    .withDescription(description)
-    // .withDate(date) // With extra data source, we no longer use last-modified for file date
-    .appendDataSource(
+  const builder = new RuleBuilder()
+    .bulkAddCidr4(ipcidr, true)
+    .bulkAddCidr6(ipcidr6, true);
+
+  return writeRuleset(span, 'telegram', 'ip', builder, {
+    title: 'Sukka\'s Ruleset - Telegram IP CIDR',
+    description,
+    // date, // With extra data source, we no longer use last-modified for file date
+    dataSources: [
       'https://core.telegram.org/resources/cidr.txt (last updated: ' + new Date(timestamp).toISOString() + ')'
-    )
-    .bulkAddCIDR4NoResolve(ipcidr)
-    .bulkAddCIDR6NoResolve(ipcidr6)
-    .write();
+    ]
+  });
 });
 
 // @ts-check
