@@ -48,7 +48,7 @@ export function writeArtifact(span: Span, filePath: string, artifact: Artifact):
   });
 }
 
-export function logWriteResult(result: WriteFileResult): void {
+function logWriteResult(result: WriteFileResult): void {
   if (result.status === 'created') {
     console.log(`${result.filePath} does not exists, writing...`);
   } else if (result.status === 'unchanged') {
@@ -198,22 +198,14 @@ export function output(span: Span, baseDir?: string): OutputResolver {
       ? path.join(modulesDir, `${options.mitmModule}.sgmodule`)
       : undefined;
 
-    const paths: NonIpTargetPaths = mitmModule
-      ? {
-        surge: path.join(surgeDir, `${logicalPath}.conf`),
-        mihomo: path.join(clashDir, `${logicalPath}.txt`),
-        legacyClashPremium: path.join(legacyClashDir, `${logicalPath}.txt`),
-        surfboard: path.join(surfboardDir, `${logicalPath}.conf`),
-        singBox: path.join(singboxDir, `${logicalPath}.json`),
-        mitmModule
-      }
-      : {
-        surge: path.join(surgeDir, `${logicalPath}.conf`),
-        mihomo: path.join(clashDir, `${logicalPath}.txt`),
-        legacyClashPremium: path.join(legacyClashDir, `${logicalPath}.txt`),
-        surfboard: path.join(surfboardDir, `${logicalPath}.conf`),
-        singBox: path.join(singboxDir, `${logicalPath}.json`)
-      };
+    const paths: NonIpTargetPaths = {
+      surge: path.join(surgeDir, `${logicalPath}.conf`),
+      mihomo: path.join(clashDir, `${logicalPath}.txt`),
+      legacyClashPremium: path.join(legacyClashDir, `${logicalPath}.txt`),
+      surfboard: path.join(surfboardDir, `${logicalPath}.conf`),
+      singBox: path.join(singboxDir, `${logicalPath}.json`),
+      mitmModule
+    };
 
     return {
       paths,
