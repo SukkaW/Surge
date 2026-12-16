@@ -1,6 +1,7 @@
 import { describe, it } from 'mocha';
 import { expect } from 'earl';
 import { RuleSet } from 'split-tunnel';
+import { surge } from 'split-tunnel/surge';
 import { surgeDomainset, surgeRuleset } from './ingest-surge';
 
 describe('surgeDomainset', () => {
@@ -83,5 +84,33 @@ describe('surgeRuleset', () => {
     expect(() => new RuleSet().ingest(surgeRuleset([
       String.raw`URL-REGEX,^https://example\.com/\d{1,3}`
     ]))).toThrow(TypeError);
+  });
+
+  it('rejects empty DOMAIN-KEYWORD directives including whitespace-only and comment-only values', () => {
+    const badLines = ['DOMAIN-KEYWORD,', 'DOMAIN-KEYWORD,   ', 'DOMAIN-KEYWORD,   # trailing comment'];
+    for (let i = 0, len = badLines.length; i < len; i++) {
+      const line = badLines[i];
+      expect(() => new RuleSet().ingest(surgeRuleset(['DOMAIN,keep.example', line]))).toThrow(TypeError);
+
+      // Adapter must reject before forwarding to a sink
+      let keywordCalled = false;
+      const mockSink = {
+        addDomain() { return this; },
+        addDomainKeyword() {
+          keywordCalled = true;
+          return this;
+        }
+      };
+      expect(() => Reflect.apply(surgeRuleset(['DOMAIN,keep.example', line]), undefined, [mockSink])).toThrow(TypeError);
+      expect(keywordCalled).toEqual(false);
+    }
+
+    // Valid keyword behavior remains preserved across domainset and ruleset outputs
+    const ir = new RuleSet()
+      .ingest(surgeRuleset(['DOMAIN,bad-ad.example.com', 'DOMAIN,keep.example', 'DOMAIN-KEYWORD,bad-ad']))
+      .compile();
+    expect(ir.domainKeywords).toEqual(['bad-ad']);
+    expect(surge.domainset(ir).content).toEqual('keep.example\nbad-ad.example.com\n');
+    expect(surge.ruleset(ir).content).toEqual('DOMAIN,keep.example\nDOMAIN-KEYWORD,bad-ad\n');
   });
 });

@@ -59,8 +59,8 @@ describe('Stateless format backends', () => {
     const mDom = mihomo.domainset(ir);
     expect(bodyLines(sDom.content)).toEqual(['.keep.org', '.bad-ad.org', 'keep.example.com', 'bad-ad.example.com']);
     expect(bodyLines(mDom.content)).toEqual(['+.keep.org', '+.bad-ad.org', 'keep.example.com', 'bad-ad.example.com']);
-    expect(sDom.unsupported).toEqual({ 'domain-keyword': 1 });
-    expect(mDom.unsupported).toEqual({ 'domain-keyword': 1 });
+    expect(sDom.unsupported).toEqual({});
+    expect(mDom.unsupported).toEqual({});
 
     // Rulesets that emit the covering keyword omit redundant domains/suffixes
     const sRule = surge.ruleset(ir);
@@ -240,20 +240,7 @@ describe('Stateless format backends', () => {
       '1.1.1.1/32',
       '2001:db8::1/128'
     ]);
-    expect(ipsetOut.unsupported).toEqual({
-      domain: 1,
-      'domain-suffix': 1,
-      'domain-keyword': 1,
-      'domain-wildcard': 1,
-      'process-name': 1,
-      'process-path': 1,
-      'src-ip-cidr': 5,
-      'src-port': 1,
-      'dst-port': 1,
-      protocol: 3,
-      'ip-asn': 2,
-      geoip: 2
-    });
+    expect(ipsetOut.unsupported).toEqual({});
 
     // Omit NETWORK when only unsupported protocols exist
     const httpOnly = new RuleSet().addProtocol('http').compile();
@@ -261,6 +248,28 @@ describe('Stateless format backends', () => {
     expect(mihomo.classical(httpOnly).unsupported).toEqual({ protocol: 1 });
     expect(legacyClashPremium.classical(httpOnly).content).toEqual('\n');
     expect(legacyClashPremium.classical(httpOnly).unsupported).toEqual({ protocol: 1 });
+  });
+
+  it('does not count columns outside the requested projection as unsupported', () => {
+    const ir = new RuleSet()
+      .addDomain('bad-ad.example.com')
+      .addDomainKeyword('bad-ad')
+      .addCidr('192.0.2.1')
+      .compile();
+
+    const sDom = surge.domainset(ir);
+    const mDom = mihomo.domainset(ir);
+    const mIp = mihomo.ipcidr(ir);
+
+    expect(bodyLines(sDom.content)).toEqual(['bad-ad.example.com']);
+    expect(bodyLines(mDom.content)).toEqual(['bad-ad.example.com']);
+    expect(bodyLines(mIp.content)).toEqual(['192.0.2.1/32']);
+    expect(sDom.unsupported).toEqual({});
+    expect(mDom.unsupported).toEqual({});
+    expect(mIp.unsupported).toEqual({});
+
+    // Keyword-emitting ruleset still omits the redundant domain while keeping the keyword
+    expect(bodyLines(surge.ruleset(ir).content)).toEqual(['DOMAIN-KEYWORD,bad-ad', 'IP-CIDR,192.0.2.1/32']);
   });
 
   it('formats sing-box version 2 JSON and singboxSourceToLines edge cases', () => {

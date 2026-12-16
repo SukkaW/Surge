@@ -2,7 +2,7 @@ import { tracingChannel } from 'node:diagnostics_channel';
 import { fastStringArrayJoin } from 'foxts/fast-string-array-join';
 import { isProbablyIpv4 } from 'foxts/is-probably-ip';
 import picocolors from 'picocolors';
-import type { Artifact, RuleIR, RuleKind } from 'split-tunnel';
+import type { Artifact, RuleIR } from 'split-tunnel';
 import { TRACE_CHANNELS } from 'split-tunnel/trace';
 import type { EmitTraceContext } from 'split-tunnel/trace';
 import { normalizeDomain } from '../normalize-domain';
@@ -13,31 +13,7 @@ const rPattern = /\((?:([^()|]+)\|)+([^()|]*)\)/g;
 
 const emitChannel = tracingChannel<EmitTraceContext>(TRACE_CHANNELS.emit);
 
-function record(unsupported: Partial<Record<RuleKind, number>>, kind: RuleKind, count: number): void {
-  if (count > 0) {
-    unsupported[kind] = (unsupported[kind] ?? 0) + count;
-  }
-}
-
 function renderMitmSgmodule(ir: RuleIR): Artifact {
-  const unsupported: Partial<Record<RuleKind, number>> = {};
-  record(unsupported, 'domain', ir.domains.length);
-  record(unsupported, 'domain-suffix', ir.domainSuffixes.length);
-  record(unsupported, 'domain-keyword', ir.domainKeywords.length);
-  record(unsupported, 'domain-wildcard', ir.domainWildcards.length);
-  record(unsupported, 'user-agent', ir.userAgents.length);
-  record(unsupported, 'process-name', ir.processNames.length);
-  record(unsupported, 'process-path', ir.processPaths.length);
-  record(unsupported, 'src-ip-cidr', ir.sourceIpCidrs.length);
-  record(unsupported, 'src-port', ir.sourcePorts.length);
-  record(unsupported, 'dst-port', ir.destinationPorts.length);
-  record(unsupported, 'protocol', ir.protocols.length);
-  record(unsupported, 'ip-cidr', ir.noResolve.ipv4.length + ir.ip.ipv4.length);
-  record(unsupported, 'ip-cidr6', ir.noResolve.ipv6.length + ir.ip.ipv6.length);
-  record(unsupported, 'ip-asn', ir.noResolve.asns.length + ir.ip.asns.length);
-  record(unsupported, 'geoip', ir.noResolve.geoips.length + ir.ip.geoips.length);
-  record(unsupported, 'passthrough', ir.passthrough.length);
-
   const rules = new Set<string>();
   const urlRegexes = ir.urlRegexes;
   const urlRegexResults: Array<{ origin: string, processed: string[] }> = [];
@@ -131,7 +107,7 @@ function renderMitmSgmodule(ir: RuleIR): Artifact {
     return {
       content: null,
       contentHash: null,
-      unsupported
+      unsupported: {}
     };
   }
 
@@ -146,7 +122,7 @@ function renderMitmSgmodule(ir: RuleIR): Artifact {
   return {
     content: fastStringArrayJoin(lines, '\n') + '\n',
     contentHash: null,
-    unsupported
+    unsupported: {}
   };
 }
 

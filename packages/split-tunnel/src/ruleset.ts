@@ -125,6 +125,36 @@ function addStrings(target: Set<string>, input: SingleOrMany<string>): void {
   }
 }
 
+function assertNonEmptyKeyword(keyword: string): string {
+  if (keyword.length === 0) {
+    throw new TypeError('Domain keyword must not be empty');
+  }
+  return keyword;
+}
+
+function addKeywords(target: Set<string>, input: SingleOrMany<string>): void {
+  if (typeof input === 'string') {
+    target.add(assertNonEmptyKeyword(input));
+    return;
+  }
+  if (Array.isArray(input)) {
+    for (let i = 0, len = input.length; i < len; i++) {
+      assertNonEmptyKeyword(input[i]);
+    }
+    for (let i = 0, len = input.length; i < len; i++) {
+      target.add(input[i]);
+    }
+    return;
+  }
+  const validated: string[] = [];
+  for (const item of input) {
+    validated.push(assertNonEmptyKeyword(item));
+  }
+  for (let i = 0, len = validated.length; i < len; i++) {
+    target.add(validated[i]);
+  }
+}
+
 function addStringOrNumbers(target: Set<string>, input: SingleOrMany<string | number>): void {
   if (typeof input === 'string') {
     target.add(input);
@@ -229,6 +259,7 @@ interface RuleSetInternals {
 }
 
 const internalsMap = new WeakMap<RuleSet, RuleSetInternals>();
+const RULESET_BRAND = Symbol.for('split-tunnel.RuleSet');
 
 function assertState(ruleSet: RuleSet): RuleSetState {
   const internals = internalsMap.get(ruleSet);
@@ -455,7 +486,7 @@ export class RuleSet implements RuleSink {
   }
 
   public addDomainKeyword(keywords: SingleOrMany<string>): this {
-    addStrings(assertState(this).domainKeywords, keywords);
+    addKeywords(assertState(this).domainKeywords, keywords);
     return this;
   }
 
@@ -591,29 +622,52 @@ export class RuleSet implements RuleSink {
   }
 }
 
+Object.defineProperty(RuleSet.prototype, RULESET_BRAND, { value: true });
+
 function finalizeIR(state: RuleSetState, options?: CompileOptions): RuleIR {
   const exclude = options?.exclude;
   let excludeKwFilter: ((value: string) => boolean) | null = null;
 
   if (exclude) {
-    if (exclude.domains) {
-      for (const raw of exclude.domains) {
-        const d = normalizeExactDomain(raw);
+    if (exclude.domains !== undefined) {
+      if (typeof exclude.domains === 'string') {
+        const d = normalizeExactDomain(exclude.domains);
         if (d !== null) {
           state.domainTrie.whitelist(d);
         }
-      }
-    }
-    if (exclude.domainSuffixes) {
-      for (const raw of exclude.domainSuffixes) {
-        const d = normalizeDomainSuffix(raw);
-        if (d !== null) {
-          state.domainTrie.whitelist('.' + d);
+      } else {
+        for (const raw of exclude.domains) {
+          const d = normalizeExactDomain(raw);
+          if (d !== null) {
+            state.domainTrie.whitelist(d);
+          }
         }
       }
     }
-    if (exclude.domainKeywords) {
-      const excludeKeywords = Array.from(exclude.domainKeywords);
+    if (exclude.domainSuffixes !== undefined) {
+      if (typeof exclude.domainSuffixes === 'string') {
+        const d = normalizeDomainSuffix(exclude.domainSuffixes);
+        if (d !== null) {
+          state.domainTrie.whitelist('.' + d);
+        }
+      } else {
+        for (const raw of exclude.domainSuffixes) {
+          const d = normalizeDomainSuffix(raw);
+          if (d !== null) {
+            state.domainTrie.whitelist('.' + d);
+          }
+        }
+      }
+    }
+    if (exclude.domainKeywords !== undefined) {
+      const excludeKeywords: string[] = [];
+      if (typeof exclude.domainKeywords === 'string') {
+        excludeKeywords.push(assertNonEmptyKeyword(exclude.domainKeywords));
+      } else {
+        for (const kw of exclude.domainKeywords) {
+          excludeKeywords.push(assertNonEmptyKeyword(kw));
+        }
+      }
       if (excludeKeywords.length > 0) {
         excludeKwFilter = createKeywordFilter(excludeKeywords);
       }
@@ -628,31 +682,55 @@ function finalizeIR(state: RuleSetState, options?: CompileOptions): RuleIR {
   if (coveredBy && coveredBy.length > 0) {
     const coverKeywords: string[] = [];
     for (let i = 0, len = coveredBy.length; i < len; i++) {
-      const cov = coveredBy[i];
-      if (cov instanceof RuleSet) {
+      const cov: unknown = coveredBy[i];
+      if (
+        cov === null
+        || typeof cov !== 'object'
+        || cov instanceof RuleSet
+        || RULESET_BRAND in cov
+        || typeof (cov as { compile?: unknown }).compile === 'function'
+      ) {
         throw new TypeError('coveredBy accepts compiled IR or DomainCoverage projections, not a mutable RuleSet');
       }
-      if (cov.domains && cov.domains.length > 0) {
-        coverExact ??= new Set();
-        for (let j = 0, dLen = cov.domains.length; j < dLen; j++) {
-          const d = normalizeExactDomain(cov.domains[j]);
-          if (d !== null) {
-            coverExact.add(d);
+      const coverage = cov as {
+        readonly domains?: unknown,
+        readonly domainSuffixes?: unknown,
+        readonly domainKeywords?: unknown
+      };
+      if (coverage.domains !== undefined) {
+        if (!Array.isArray(coverage.domains)) {
+          throw new TypeError('coveredBy[].domains must be an array of strings');
+        }
+        if (coverage.domains.length > 0) {
+          coverExact ??= new Set();
+          for (let j = 0, dLen = coverage.domains.length; j < dLen; j++) {
+            const d = normalizeExactDomain(coverage.domains[j] as string);
+            if (d !== null) {
+              coverExact.add(d);
+            }
           }
         }
       }
-      if (cov.domainSuffixes && cov.domainSuffixes.length > 0) {
-        coverSuffixTrie ??= new HostnameSmolTrie();
-        for (let j = 0, sLen = cov.domainSuffixes.length; j < sLen; j++) {
-          const d = normalizeDomainSuffix(cov.domainSuffixes[j]);
-          if (d !== null) {
-            coverSuffixTrie.addSubdomain(d);
+      if (coverage.domainSuffixes !== undefined) {
+        if (!Array.isArray(coverage.domainSuffixes)) {
+          throw new TypeError('coveredBy[].domainSuffixes must be an array of strings');
+        }
+        if (coverage.domainSuffixes.length > 0) {
+          coverSuffixTrie ??= new HostnameSmolTrie();
+          for (let j = 0, sLen = coverage.domainSuffixes.length; j < sLen; j++) {
+            const d = normalizeDomainSuffix(coverage.domainSuffixes[j] as string);
+            if (d !== null) {
+              coverSuffixTrie.addSubdomain(d);
+            }
           }
         }
       }
-      if (cov.domainKeywords && cov.domainKeywords.length > 0) {
-        for (let j = 0, kLen = cov.domainKeywords.length; j < kLen; j++) {
-          coverKeywords.push(cov.domainKeywords[j]);
+      if (coverage.domainKeywords !== undefined) {
+        if (!Array.isArray(coverage.domainKeywords)) {
+          throw new TypeError('coveredBy[].domainKeywords must be an array of strings');
+        }
+        for (let j = 0, kLen = coverage.domainKeywords.length; j < kLen; j++) {
+          coverKeywords.push(assertNonEmptyKeyword(coverage.domainKeywords[j] as string));
         }
       }
     }

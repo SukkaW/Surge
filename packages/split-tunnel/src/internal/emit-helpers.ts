@@ -77,13 +77,3 @@ export function emitPassthrough(
   }
   recordUnsupported(unsupported, 'passthrough', skipped);
 }
-
-export function recordAllIpUnsupported(
-  ir: RuleIR,
-  unsupported: Partial<Record<RuleKind, number>>
-): void {
-  recordUnsupported(unsupported, 'ip-cidr', ir.noResolve.ipv4.length + ir.ip.ipv4.length);
-  recordUnsupported(unsupported, 'ip-cidr6', ir.noResolve.ipv6.length + ir.ip.ipv6.length);
-  recordUnsupported(unsupported, 'ip-asn', ir.noResolve.asns.length + ir.ip.asns.length);
-  recordUnsupported(unsupported, 'geoip', ir.noResolve.geoips.length + ir.ip.geoips.length);
-}

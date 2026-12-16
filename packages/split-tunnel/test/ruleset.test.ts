@@ -15,6 +15,15 @@ function *gen<T>(items: readonly T[]): Generator<T> {
   }
 }
 
+function makeOneShot(value: string) {
+  let reads = 0;
+  function *single(): Generator<string> {
+    reads++;
+    yield value;
+  }
+  return { iterable: single(), getReads: () => reads };
+}
+
 function buildOrderedFixture(reversed: boolean) {
   const domains = ['zzzz.com', 'bb.com', 'aa.com', 'z.com'];
   const suffixes = ['sub.org', 'aa.org', 'long.example.org'];
@@ -515,9 +524,144 @@ describe('RuleSet compiler and lifecycle', () => {
 
     // coveredBy rejects mutable RuleSet at runtime
     const live = new RuleSet().addDomain('live.com');
-    expect(() => new RuleSet().addDomain('live.com').compile({
+    const compiling = new RuleSet().addDomain('live.com');
+    expect(() => compiling.compile({
       coveredBy: [live as unknown as typeof refIR]
     })).toThrow(TypeError);
+    // Compiling collector stays consumed; referenced collector remains live
+    expect(() => compiling.compile()).toThrow(TypeError);
+    expect(live.compile().domains).toEqual(['live.com']);
+  });
+
+  it('rejects empty keywords across addDomainKeyword, RuleSink, exclude, and coveredBy while allowing empty collections', () => {
+    // Direct addDomainKeyword across scalar, array, set, generator, and RuleSink
+    const collector = new RuleSet().addDomain('keep.example');
+    expect(() => collector.addDomainKeyword('')).toThrow(TypeError);
+    expect(() => collector.addDomainKeyword([''])).toThrow(TypeError);
+    expect(() => collector.addDomainKeyword(['valid-kw', ''])).toThrow(TypeError);
+    expect(() => collector.addDomainKeyword(new Set(['']))).toThrow(TypeError);
+    expect(() => collector.addDomainKeyword(new Set(['valid-kw', '']))).toThrow(TypeError);
+    expect(() => collector.addDomainKeyword(gen(['']))).toThrow(TypeError);
+    expect(() => collector.addDomainKeyword(gen(['valid-kw', '']))).toThrow(TypeError);
+    expect(() => collector.ingest((sink) => {
+      sink.addDomainKeyword('');
+    })).toThrow(TypeError);
+    expect(() => collector.ingest((sink) => {
+      sink.addDomainKeyword(['valid-kw', '']);
+    })).toThrow(TypeError);
+
+    // Empty collections are valid no-ops and failed mixed adds must not leave partial keywords behind
+    const ir = collector
+      .addDomainKeyword([])
+      .addDomainKeyword(new Set())
+      .addDomainKeyword(gen([]))
+      .compile({
+        exclude: { domainKeywords: [] },
+        coveredBy: [{ domainKeywords: [] }]
+      });
+    expect(ir.domains).toEqual(['keep.example']);
+    expect(ir.domainKeywords).toEqual([]);
+
+    // Empty keyword in exclude.domainKeywords (alone, mixed, scalar, set, generator) throws and consumes collector
+    const badExcludes = ['', [''], ['valid-kw', ''], new Set(['']), gen(['valid-kw', ''])] as const;
+    for (let i = 0, len = badExcludes.length; i < len; i++) {
+      const rs = new RuleSet().addDomain('keep.example');
+      expect(() => rs.compile({ exclude: { domainKeywords: badExcludes[i] } })).toThrow(TypeError);
+      expect(() => rs.compile()).toThrow(TypeError);
+    }
+
+    // Empty keyword in coveredBy[].domainKeywords (alone and mixed) throws and consumes collector
+    const badCovers = [[''], ['valid-kw', '']] as const;
+    for (let i = 0, len = badCovers.length; i < len; i++) {
+      const rs = new RuleSet().addDomain('keep.example');
+      expect(() => rs.compile({ coveredBy: [{ domainKeywords: badCovers[i] }] })).toThrow(TypeError);
+      expect(() => rs.compile()).toThrow(TypeError);
+    }
+  });
+
+  it('treats scalar strings as single exclusions identically to arrays, sets, and one-shot generators', () => {
+    const seed = () => new RuleSet().addDomain(['foo.com', 'a.foo.com', 'other.test', 'x.test']);
+
+    const cases = [
+      { field: 'domains' as const, value: 'foo.com', expected: ['x.test', 'a.foo.com', 'other.test'] },
+      { field: 'domainSuffixes' as const, value: 'foo.com', expected: ['x.test', 'other.test'] },
+      { field: 'domainKeywords' as const, value: 'foo', expected: ['x.test', 'other.test'] }
+    ];
+
+    for (let i = 0, len = cases.length; i < len; i++) {
+      const { field, value, expected } = cases[i];
+      const oneShot = makeOneShot(value);
+      const scalarIR = seed().compile({ exclude: { [field]: value } });
+      const arrayIR = seed().compile({ exclude: { [field]: [value] } });
+      const setIR = seed().compile({ exclude: { [field]: new Set([value]) } });
+      const genIR = seed().compile({ exclude: { [field]: oneShot.iterable } });
+
+      expect(scalarIR.domains).toEqual(expected);
+      expect(arrayIR).toEqual(scalarIR);
+      expect(setIR).toEqual(scalarIR);
+      expect(genIR).toEqual(scalarIR);
+      expect(oneShot.getReads()).toEqual(1);
+    }
+
+    // Preserves normalized whitelist behavior on scalar exclusions
+    const normalizedDomainIR = new RuleSet()
+      .addDomain(['example.com', 'keep.test'])
+      .compile({ exclude: { domains: 'EXAMPLE.COM' } });
+    expect(normalizedDomainIR.domains).toEqual(['keep.test']);
+
+    const normalizedSuffixIR = new RuleSet()
+      .addDomain(['a.foo.com', 'foo.com', 'keep.test'])
+      .compile({ exclude: { domainSuffixes: '.FOO.COM' } });
+    expect(normalizedSuffixIR.domains).toEqual(['keep.test']);
+
+    // Invalid empty scalar domain/suffix exclusions remain safe no-ops; empty scalar keyword throws
+    expect(
+      new RuleSet().addDomain('keep.test').compile({ exclude: { domains: '', domainSuffixes: '' } }).domains
+    ).toEqual(['keep.test']);
+    expect(() => new RuleSet().addDomain('keep.test').compile({ exclude: { domainKeywords: '' } })).toThrow(TypeError);
+  });
+
+  it('validates coveredBy independently of constructor identity without invoking or consuming foreign collectors', () => {
+    class DistinctRuleSet {
+      public compileCalled = false;
+      public live = true;
+      public compile() {
+        this.compileCalled = true;
+        this.live = false;
+        return { domains: ['x.test'] };
+      }
+    }
+
+    const foreignCollector = new DistinctRuleSet();
+    const compiling1 = new RuleSet().addDomain('x.test');
+    expect(() => compiling1.compile({
+      coveredBy: [foreignCollector as never]
+    })).toThrow(TypeError);
+    expect(foreignCollector.compileCalled).toEqual(false);
+    expect(foreignCollector.live).toEqual(true);
+    expect(() => compiling1.compile()).toThrow(TypeError);
+
+    // Brand-only collector without compile method is also rejected
+    const brandedForeign = Object.defineProperty({}, Symbol.for('split-tunnel.RuleSet'), { value: true });
+    const compiling2 = new RuleSet().addDomain('x.test');
+    expect(() => compiling2.compile({
+      coveredBy: [brandedForeign as never]
+    })).toThrow(TypeError);
+    expect(() => compiling2.compile()).toThrow(TypeError);
+
+    // Non-object and non-array columns are rejected with TypeError
+    const invalidEntries = [null, { domains: 'x.test' }, { domainSuffixes: 'x.test' }, { domainKeywords: 'x' }];
+    for (let i = 0, len = invalidEntries.length; i < len; i++) {
+      const rs = new RuleSet().addDomain('x.test');
+      expect(() => rs.compile({ coveredBy: [invalidEntries[i] as never] })).toThrow(TypeError);
+    }
+
+    // Control: valid structural projections (including legitimate empty columns) work as expected
+    expect(
+      new RuleSet().addDomain(['x.test', 'keep.test']).compile({
+        coveredBy: [{}, { domains: [], domainSuffixes: [], domainKeywords: [] }, { domains: ['x.test'] }]
+      }).domains
+    ).toEqual(['keep.test']);
   });
 
   it('emits buildIR diagnostics_channel event with ruleSet identity', () => {

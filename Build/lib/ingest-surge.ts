@@ -69,6 +69,9 @@ function ingestRulesetLine(sink: RuleSink, raw: string): void {
       sink.addDomainSuffix(value);
       break;
     case 'DOMAIN-KEYWORD':
+      if (value.length === 0) {
+        throw new TypeError(`DOMAIN-KEYWORD must not be empty: ${line}`);
+      }
       sink.addDomainKeyword(value);
       break;
     case 'DOMAIN-WILDCARD':

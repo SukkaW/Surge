@@ -28,9 +28,9 @@ export interface RuleSink extends IpRuleSink {
 export type RuleSource = (sink: RuleSink) => void;
 
 export interface DomainExclusions {
-  readonly domains?: Iterable<string>,
-  readonly domainSuffixes?: Iterable<string>,
-  readonly domainKeywords?: Iterable<string>
+  readonly domains?: SingleOrMany<string>,
+  readonly domainSuffixes?: SingleOrMany<string>,
+  readonly domainKeywords?: SingleOrMany<string>
 }
 
 export interface DomainCoverage {

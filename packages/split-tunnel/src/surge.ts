@@ -4,9 +4,7 @@ import { formatHashBanner } from './internal/banner.ts';
 import {
   createTargetKeywordFilter,
   emitPassthrough,
-  forEachInterleavedDomain,
-  recordAllIpUnsupported,
-  recordUnsupported
+  forEachInterleavedDomain
 } from './internal/emit-helpers.ts';
 import { emitChannel } from './internal/trace.ts';
 
@@ -15,7 +13,6 @@ export type { HashBannerMetadata };
 function domainset(ir: RuleIR, metadata?: HashBannerMetadata): Artifact {
   return emitChannel.traceSync(() => {
     const lines: string[] = [];
-    const unsupported: Partial<Record<RuleKind, number>> = {};
 
     forEachInterleavedDomain(
       ir,
@@ -24,23 +21,10 @@ function domainset(ir: RuleIR, metadata?: HashBannerMetadata): Artifact {
       (suffix) => lines.push('.' + suffix)
     );
 
-    recordUnsupported(unsupported, 'domain-keyword', ir.domainKeywords.length);
-    recordUnsupported(unsupported, 'domain-wildcard', ir.domainWildcards.length);
-    recordUnsupported(unsupported, 'user-agent', ir.userAgents.length);
-    recordUnsupported(unsupported, 'process-name', ir.processNames.length);
-    recordUnsupported(unsupported, 'process-path', ir.processPaths.length);
-    recordUnsupported(unsupported, 'url-regex', ir.urlRegexes.length);
-    recordUnsupported(unsupported, 'src-ip-cidr', ir.sourceIpCidrs.length);
-    recordUnsupported(unsupported, 'src-port', ir.sourcePorts.length);
-    recordUnsupported(unsupported, 'dst-port', ir.destinationPorts.length);
-    recordUnsupported(unsupported, 'protocol', ir.protocols.length);
-    recordUnsupported(unsupported, 'passthrough', ir.passthrough.length);
-    recordAllIpUnsupported(ir, unsupported);
-
     return assembleArtifact(
       lines,
       metadata ? (bodyLines, body) => formatHashBanner(metadata, bodyLines, body) : null,
-      unsupported
+      {}
     );
   }, { backend: 'surge', format: 'domainset' });
 }
