@@ -9,12 +9,13 @@
   },
   "type": "commonjs",
   "scripts": {
-    "node": "SWC_NODE_IGNORE_DYNAMIC=true node -r @swc-node/register",
-    "dexnode": "SWC_NODE_IGNORE_DYNAMIC=true dexnode -r @swc-node/register",
+    "node": "SWC_NODE_IGNORE_DYNAMIC=true SWC_NODE_PROJECT=tsconfig.build.json node -r @swc-node/register",
+    "dexnode": "SWC_NODE_IGNORE_DYNAMIC=true SWC_NODE_PROJECT=tsconfig.build.json dexnode -r @swc-node/register",
     "build": "pnpm --filter split-tunnel run build && pnpm run node ./Build/index.ts",
     "build-profile": "pnpm --filter split-tunnel run build && pnpm run dexnode -r @swc-node/register ./Build/index.ts",
     "bench-download": "pnpm run node ./Build/benchmark-download-client.ts",
     "lint": "eslint --format=sukka .",
+    "typecheck": "tsc --build --noEmit",
     "test": "SWC_NODE_IGNORE_DYNAMIC=true SWC_NODE_PROJECT=tsconfig.test.json mocha --require @swc-node/register \"Build/**/*.test.ts\""
   },
   "author": "",

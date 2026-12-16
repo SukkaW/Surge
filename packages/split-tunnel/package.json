@@ -63,7 +63,7 @@
   },
   "scripts": {
     "lint": "eslint --format=sukka .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --build --noEmit",
     "build": "bunchee --minify --no-sourcemap",
     "test": "SWC_NODE_IGNORE_DYNAMIC=1 SWC_NODE_INLINE_SOURCE_MAP=1 nyc mocha --require @swc-node/register --full-trace 'test/**/*.test.ts'"
   },
@@ -91,11 +91,7 @@
     "@types/node": "^26.6.11",
     "bunchee": "^6.12.2",
     "earl": "^2.0.0",
-    "eslint": "^10.16.0",
-    "eslint-config-sukka": "^9.2.1",
-    "eslint-formatter-sukka": "^9.2.1",
     "mocha": "^12.0.3",
-    "nyc": "^18.0.0",
-    "typescript": "^6.0.3"
+    "nyc": "^18.0.0"
   }
 }

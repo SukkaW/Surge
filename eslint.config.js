@@ -1,10 +1,12 @@
 'use strict';
 
 module.exports = require('eslint-config-sukka').sukka({
-  ignores: [
-    '**/*.conf',
-    '**/*.txt'
-  ],
+  ignores: {
+    customGlobs: [
+      '**/*.conf',
+      '**/*.txt'
+    ]
+  },
   js: {
     disableNoConsoleInCLI: ['Build/**', '.github/actions/**']
   },
@@ -12,15 +14,9 @@ module.exports = require('eslint-config-sukka').sukka({
   ts: true,
   yaml: false
 }, {
-  ignores: ['packages/**']
-}, {
+  files: ['Build/**', 'Source/**', 'Mock/**'],
   rules: {
     'sukka/unicorn/filename-case': 'off',
     'sukka/prefer-foxts-noop': 'off'
-  }
-}, {
-  files: ['./Mock/**/*'],
-  rules: {
-    'sukka/unicorn/filename-case': 'off'
   }
 });
