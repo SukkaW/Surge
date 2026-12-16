@@ -85,7 +85,7 @@ export const buildAICIDR = task(require.main === module, __filename)(async (span
     .addCidr4(cidr4)
     .addCidr6(cidr6);
 
-  return out('ip/ai').write(rules.compile(), {
+  return out('ip/ai').write(span.traceChildSync('build RuleIR', () => rules.compile(), SpanCategory.Compute), {
     title: 'Sukka\'s Ruleset - AI IP CIDR',
     description: [
       ...SHARED_DESCRIPTION,

@@ -6,7 +6,6 @@ import readline from 'node:readline';
 import { createCompareSource, fileEqualWithCommentComparator } from 'foxts/compare-source';
 import { fastStringArrayJoin } from 'foxts/fast-string-array-join';
 import { extractContentHashFromFile } from './internal/content-hash.ts';
-import { compareChannel, writeFileChannel } from './internal/trace.ts';
 import type { Artifact } from './types.ts';
 
 export type WriteFileStatus = 'created' | 'updated' | 'unchanged' | 'skipped';
@@ -33,16 +32,12 @@ function trimTrailingEmptyLine(lines: readonly string[]): string[] {
   return lines as string[];
 }
 
-type CompareOutcome = 'missing' | 'equal' | 'changed';
-
 async function writeTextToFile(content: string, filePath: string): Promise<void> {
-  await writeFileChannel.tracePromise(async () => {
-    const dir = path.dirname(filePath);
-    if (!fs.existsSync(dir)) {
-      await fsp.mkdir(dir, { recursive: true });
-    }
-    await fsp.writeFile(filePath, content, 'utf8');
-  }, { filePath });
+  const dir = path.dirname(filePath);
+  if (!fs.existsSync(dir)) {
+    await fsp.mkdir(dir, { recursive: true });
+  }
+  await fsp.writeFile(filePath, content, 'utf8');
 }
 
 async function isFileContentEqual(filePath: string, content: string): Promise<boolean> {
@@ -68,28 +63,27 @@ export async function writeFile(filePath: string, artifact: Artifact): Promise<W
   }
 
   const { content, contentHash } = artifact;
-  const outcome = await compareChannel.tracePromise(async (): Promise<CompareOutcome> => {
-    if (!fs.existsSync(filePath)) {
-      return 'missing';
-    }
+  if (!fs.existsSync(filePath)) {
+    await writeTextToFile(content, filePath);
+    return { filePath, status: 'created' };
+  }
 
-    if (contentHash !== null) {
-      const previousHash = await extractContentHashFromFile(filePath);
-      if (previousHash !== null) {
-        return previousHash === contentHash ? 'equal' : 'changed';
-      }
-      return (await fileEqual(trimTrailingEmptyLine(content.split('\n')), readFileByLine(filePath))) ? 'equal' : 'changed';
-    }
+  let isEqual: boolean;
+  if (contentHash === null) {
+    isEqual = await isFileContentEqual(filePath, content);
+  } else {
+    const previousHash = await extractContentHashFromFile(filePath);
+    isEqual = previousHash === null
+      ? await fileEqual(trimTrailingEmptyLine(content.split('\n')), readFileByLine(filePath))
+      : previousHash === contentHash;
+  }
 
-    return (await isFileContentEqual(filePath, content)) ? 'equal' : 'changed';
-  }, { filePath });
-
-  if (outcome === 'equal') {
+  if (isEqual) {
     return { filePath, status: 'unchanged' };
   }
 
   await writeTextToFile(content, filePath);
-  return { filePath, status: outcome === 'missing' ? 'created' : 'updated' };
+  return { filePath, status: 'updated' };
 }
 
 export async function writeFileLines(filePath: string, lines: readonly string[]): Promise<void> {
@@ -99,17 +93,15 @@ export async function writeFileLines(filePath: string, lines: readonly string[])
 
 export async function compareAndWriteFile(filePath: string, lines: readonly string[]): Promise<WriteFileResult> {
   const trimmed = trimTrailingEmptyLine(lines);
-  const outcome = await compareChannel.tracePromise(async (): Promise<CompareOutcome> => {
-    if (!fs.existsSync(filePath)) {
-      return 'missing';
-    }
-    return (await fileEqual(trimmed, readFileByLine(filePath))) ? 'equal' : 'changed';
-  }, { filePath });
+  if (!fs.existsSync(filePath)) {
+    await writeTextToFile(fastStringArrayJoin(trimmed, '\n') + '\n', filePath);
+    return { filePath, status: 'created' };
+  }
 
-  if (outcome === 'equal') {
+  if (await fileEqual(trimmed, readFileByLine(filePath))) {
     return { filePath, status: 'unchanged' };
   }
 
   await writeTextToFile(fastStringArrayJoin(trimmed, '\n') + '\n', filePath);
-  return { filePath, status: outcome === 'missing' ? 'created' : 'updated' };
+  return { filePath, status: 'updated' };
 }

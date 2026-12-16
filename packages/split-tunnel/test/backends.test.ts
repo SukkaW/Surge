@@ -1,4 +1,3 @@
-import { tracingChannel } from 'node:diagnostics_channel';
 import { describe, it } from 'mocha';
 import { expect } from 'earl';
 import { RuleSet } from '../src/index.ts';
@@ -9,8 +8,6 @@ import { legacyClashPremium } from '../src/legacy-clash-premium.ts';
 import { singBox, singboxSourceToLines } from '../src/sing-box.ts';
 import { surfboard } from '../src/surfboard.ts';
 import { adGuardHome } from '../src/adguardhome.ts';
-import { TRACE_CHANNELS } from '../src/trace.ts';
-import type { EmitTraceContext } from '../src/trace.ts';
 
 function bodyLines(content: string | null): string[] | null {
   if (content === null) return null;
@@ -370,46 +367,12 @@ describe('Stateless format backends', () => {
     expect(bodyLines(adGuardHome.filter(v6Host).content)).toEqual(['||2606:4700:4700::1111']);
   });
 
-  it('handles empty bodies with banner metadata and emits stable backend/format trace events', () => {
+  it('handles empty bodies with banner metadata', () => {
     const emptyIR = new RuleSet().compile();
     const date = new Date('2026-01-01T00:00:00.000Z');
     const emptyWithBanner = surge.domainset(emptyIR, { title: 'Empty', date });
 
     expect(emptyWithBanner.content!).toInclude('# Size: 0\n');
     expect(emptyWithBanner.content!).not.toInclude('#########################################\n\n################## EOF ##################');
-
-    const seen: EmitTraceContext[] = [];
-    const ch = tracingChannel<EmitTraceContext>(TRACE_CHANNELS.emit);
-    const sub = {
-      start(ctx: EmitTraceContext) {
-        seen.push({ backend: ctx.backend, format: ctx.format });
-      }
-    };
-    ch.subscribe(sub);
-    try {
-      surge.domainset(emptyIR);
-      surge.ruleset(emptyIR);
-      mihomo.domainset(emptyIR);
-      mihomo.classical(emptyIR);
-      mihomo.ipcidr(emptyIR);
-      legacyClashPremium.classical(emptyIR);
-      singBox.ruleset(emptyIR);
-      surfboard.ruleset(emptyIR);
-      adGuardHome.filter(emptyIR);
-    } finally {
-      ch.unsubscribe(sub);
-    }
-
-    expect(seen).toEqual([
-      { backend: 'surge', format: 'domainset' },
-      { backend: 'surge', format: 'ruleset' },
-      { backend: 'mihomo', format: 'domainset' },
-      { backend: 'mihomo', format: 'classical' },
-      { backend: 'mihomo', format: 'ipcidr' },
-      { backend: 'legacy-clash-premium', format: 'classical' },
-      { backend: 'sing-box', format: 'ruleset' },
-      { backend: 'surfboard', format: 'ruleset' },
-      { backend: 'adguardhome', format: 'filter' }
-    ]);
   });
 });

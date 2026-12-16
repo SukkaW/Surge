@@ -129,14 +129,14 @@ async function transform(parentSpan: Span, sourcePath: string, relativePath: str
       const out = output(span);
 
       if (type === 'domainset') {
-        const ir = new RuleSet().ingest(surgeDomainset(lines)).compile();
+        const ir = span.traceChildSync('build RuleIR', () => new RuleSet().ingest(surgeDomainset(lines)).compile(), SpanCategory.Compute);
         return out(`domainset/${id}`).write(ir, {
           title,
           description: finalDescriptions
         });
       }
 
-      const ir = new RuleSet().ingest(surgeRuleset(lines)).compile();
+      const ir = span.traceChildSync('build RuleIR', () => new RuleSet().ingest(surgeRuleset(lines)).compile(), SpanCategory.Compute);
       if (type === 'non_ip') {
         return out(`non_ip/${id}`, sgmoduleName ? { mitmModule: sgmoduleName } : undefined).write(ir, {
           title,

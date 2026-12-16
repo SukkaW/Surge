@@ -1,4 +1,3 @@
-import { tracingChannel } from 'node:diagnostics_channel';
 import { domainToASCII } from 'node:url';
 import { describe, it } from 'mocha';
 import { expect } from 'earl';
@@ -6,8 +5,6 @@ import { noop } from 'foxts/noop';
 import { fastDomainToASCII } from '../src/fast-domain-to-ascii.ts';
 import { RuleSet } from '../src/index.ts';
 import type { RuleSink, RuleSource } from '../src/index.ts';
-import { TRACE_CHANNELS } from '../src/trace.ts';
-import type { BuildIRTraceContext } from '../src/trace.ts';
 
 function *gen<T>(items: readonly T[]): Generator<T> {
   for (let i = 0, len = items.length; i < len; i++) {
@@ -662,24 +659,5 @@ describe('RuleSet compiler and lifecycle', () => {
         coveredBy: [{}, { domains: [], domainSuffixes: [], domainKeywords: [] }, { domains: ['x.test'] }]
       }).domains
     ).toEqual(['keep.test']);
-  });
-
-  it('emits buildIR diagnostics_channel event with ruleSet identity', () => {
-    const ruleSet = new RuleSet().addDomain('trace.example');
-    const seen: RuleSet[] = [];
-    const ch = tracingChannel<BuildIRTraceContext>(TRACE_CHANNELS.buildIR);
-    const sub = {
-      start(ctx: BuildIRTraceContext) {
-        seen.push(ctx.ruleSet);
-      }
-    };
-    ch.subscribe(sub);
-    try {
-      ruleSet.compile();
-    } finally {
-      ch.unsubscribe(sub);
-    }
-
-    expect(seen).toEqual([ruleSet]);
   });
 });

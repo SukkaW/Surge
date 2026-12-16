@@ -2,7 +2,7 @@ import { RuleSet } from 'split-tunnel';
 import { surgeRuleset } from './lib/ingest-surge';
 import { DOMAINS, PROCESS_NAMES } from '../Source/non_ip/cloudmounter';
 import { SHARED_DESCRIPTION } from './constants/description';
-import { task } from './trace';
+import { SpanCategory, task } from './trace';
 import { output } from './lib/rules/output';
 
 export const buildCloudMounterRules = task(require.main === module, __filename)(async (span) => {
@@ -19,9 +19,7 @@ export const buildCloudMounterRules = task(require.main === module, __filename)(
   ]));
 
   const out = output(span);
-  const ir = new RuleSet()
-    .ingest(surgeRuleset(results))
-    .compile();
+  const ir = span.traceChildSync('build RuleIR', () => new RuleSet().ingest(surgeRuleset(results)).compile(), SpanCategory.Compute);
 
   return out('non_ip/cloudmounter').write(ir, {
     title: 'Sukka\'s Ruleset - CloudMounter / RaiDrive',

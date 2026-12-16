@@ -1,19 +1,14 @@
-import { tracingChannel } from 'node:diagnostics_channel';
 import { fastStringArrayJoin } from 'foxts/fast-string-array-join';
 import { isProbablyIpv4 } from 'foxts/is-probably-ip';
 import picocolors from 'picocolors';
 import type { Artifact, RuleIR } from 'split-tunnel';
-import { TRACE_CHANNELS } from 'split-tunnel/trace';
-import type { EmitTraceContext } from 'split-tunnel/trace';
 import { normalizeDomain } from '../normalize-domain';
 
 const rChar = /([a-z])\?/g;
 const rWildcard = /\*+/g;
 const rPattern = /\((?:([^()|]+)\|)+([^()|]*)\)/g;
 
-const emitChannel = tracingChannel<EmitTraceContext>(TRACE_CHANNELS.emit);
-
-function renderMitmSgmodule(ir: RuleIR): Artifact {
+export function emitSurgeMitmSgmodule(ir: RuleIR): Artifact {
   const rules = new Set<string>();
   const urlRegexes = ir.urlRegexes;
   const urlRegexResults: Array<{ origin: string, processed: string[] }> = [];
@@ -124,11 +119,4 @@ function renderMitmSgmodule(ir: RuleIR): Artifact {
     contentHash: null,
     unsupported: {}
   };
-}
-
-export function emitSurgeMitmSgmodule(ir: RuleIR): Artifact {
-  return emitChannel.traceSync(() => renderMitmSgmodule(ir), {
-    backend: 'surge',
-    format: 'mitm-sgmodule'
-  });
 }

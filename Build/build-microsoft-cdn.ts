@@ -30,11 +30,11 @@ export const buildMicrosoftCdn = task(require.main === module, __filename)(async
   });
 
   const out = output(span);
-  const ir = new RuleSet()
+  const ir = span.traceChildSync('build RuleIR', () => new RuleSet()
     .ingest(surgeRuleset(RULES))
     .addDomain(domains)
     .addDomainSuffix(domainSuffixes)
-    .compile();
+    .compile(), SpanCategory.Compute);
 
   return out('non_ip/microsoft_cdn').write(ir, {
     title: 'Sukka\'s Ruleset - Microsoft CDN',

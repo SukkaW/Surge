@@ -1,4 +1,3 @@
-import { AsyncLocalStorage } from 'node:async_hooks';
 import { isCI } from 'ci-info';
 import { noop } from 'foxts/noop';
 import { basename, extname } from 'node:path';
@@ -17,8 +16,6 @@ export { SPAN_STATUS_START, SPAN_STATUS_END, SpanCategory, UNCATEGORIZED } from 
 export type { RawSpan, TraceResult, ReportedSpanCategory, SpanEventLoopUtilization } from './types';
 export { printTraceResult, printStats, printBuildReport, analyzeTraces } from './report';
 export type { BuildResourceUsage, TraceAnalysis } from './report';
-
-export const activeSpanStorage = new AsyncLocalStorage<Span | undefined>();
 
 const spanTag = Symbol('span');
 
@@ -75,14 +72,14 @@ export function makeSpan(rawSpan: RawSpan): Span {
     traceSyncFn<T>(fn: (span: Span) => T) {
       traceResult.sync = true;
       try {
-        return activeSpanStorage.run(span, () => fn(span));
+        return fn(span);
       } finally {
         span.stop();
       }
     },
     async traceAsyncFn<T>(fn: (span: Span) => T | Promise<T>): Promise<T> {
       try {
-        return await activeSpanStorage.run(span, () => fn(span));
+        return await fn(span);
       } finally {
         span.stop();
       }
@@ -182,7 +179,7 @@ export function task(importMetaMain: boolean, importMetaPath: string) {
       }
 
       try {
-        await activeSpanStorage.run(runSpan, () => fn(runSpan, onCleanup));
+        await fn(runSpan, onCleanup);
       } finally {
         runSpan.stop();
         cleanup();
@@ -258,7 +255,7 @@ export async function workerJob<T>(
   impl: (span: Span) => Promise<T>
 ): Promise<WorkerJobResult<T>> {
   const span = rawSpan == null ? dummySpan.traceChild('worker-standalone') : makeSpan(rawSpan);
-  const result = await activeSpanStorage.run(span, () => impl(span));
+  const result = await impl(span);
   return {
     result,
     traceResult: span.traceResult,

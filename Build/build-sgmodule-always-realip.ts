@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { task } from './trace';
+import { SpanCategory, task } from './trace';
 import { compareAndWriteFile } from './lib/rules/output';
 import { DIRECTS, LAN } from '../Source/non_ip/direct';
 import type { DNSMapping } from '../Source/non_ip/direct';
@@ -69,7 +69,8 @@ export const buildAlwaysRealIPModule = task(require.main === module, __filename)
     clashFakeIpFilter.ingest(surgeRuleset(domains.flatMap(getDnsMappingRuleWithoutWildcard)));
   }
 
-  const clashFakeIpFilterArtifact = mihomo.domainset(clashFakeIpFilter.compile());
+  const clashFakeIpFilterIR = span.traceChildSync('build RuleIR', () => clashFakeIpFilter.compile(), SpanCategory.Compute);
+  const clashFakeIpFilterArtifact = span.traceChildSync('emit mihomo/domainset', () => mihomo.domainset(clashFakeIpFilterIR), SpanCategory.Compute);
   const clashFakeIpFilterEntries = clashFakeIpFilterArtifact.content
     ? clashFakeIpFilterArtifact.content.trimEnd().split('\n').filter(Boolean)
     : [];

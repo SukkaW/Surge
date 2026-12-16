@@ -100,7 +100,7 @@ export const buildCdnDownloadConf = task(require.main === module, __filename)(as
     .ingest(surgeDomainset(steamDomainSet));
 
   return Promise.all([
-    out('domainset/cdn').write(cdn.compile(), {
+    out('domainset/cdn').write(span.traceChildSync('build RuleIR', () => cdn.compile(), SpanCategory.Compute), {
       title: 'Sukka\'s Ruleset - CDN Domains',
       description: [
         ...SHARED_DESCRIPTION,
@@ -109,7 +109,7 @@ export const buildCdnDownloadConf = task(require.main === module, __filename)(as
       ]
     }),
 
-    out('domainset/download').write(download.compile(), {
+    out('domainset/download').write(span.traceChildSync('build RuleIR', () => download.compile(), SpanCategory.Compute), {
       title: 'Sukka\'s Ruleset - Large Files Hosting Domains',
       description: [
         ...SHARED_DESCRIPTION,

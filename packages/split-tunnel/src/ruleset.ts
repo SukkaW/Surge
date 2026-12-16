@@ -4,7 +4,6 @@ import { createRetrieKeywordFilter as createKeywordFilter } from 'foxts/retrie';
 import { HostnameSmolTrie } from 'hntrie/smol';
 import { fastDomainToASCII } from './fast-domain-to-ascii.ts';
 import { compareCodeUnit, compareDomain, compareNumericIdentifier } from './internal/compare.ts';
-import { buildIRChannel } from './internal/trace.ts';
 import type {
   CompileOptions,
   IpRuleSink,
@@ -618,7 +617,7 @@ export class RuleSet implements RuleSink {
     // Consume immediately so a failed finalization cannot leave partially transformed state reusable.
     internalsMap.get(this)!.state = null;
 
-    return buildIRChannel.traceSync(() => finalizeIR(state, options), { ruleSet: this });
+    return finalizeIR(state, options);
   }
 }
 

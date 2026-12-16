@@ -227,29 +227,29 @@ export const buildRejectDomainSet = task(require.main === module, __filename)(as
 
   const [nonIpIR, baseIR, extraIR, phishingIR, rejectIpIR] = span.traceChildSync(
     'compile reject rulesets',
-    () => {
+    (compileSpan) => {
       // DON'T Whitelist reject non_ip ruleset domains, we are force blocking things here
-      const compiledNonIp = rejectNonIpRuleset.compile({
+      const compiledNonIp = compileSpan.traceChildSync('build RuleIR', () => rejectNonIpRuleset.compile({
         exclude: { domainKeywords: filterRuleWhiteKeywords }
-      });
+      }), SpanCategory.Compute);
       const companion = { domainKeywords: compiledNonIp.domainKeywords };
-      const compiledBase = rejectDomainset.compile({
+      const compiledBase = compileSpan.traceChildSync('build RuleIR', () => rejectDomainset.compile({
         exclude: whitelist,
         coveredBy: [companion]
-      });
+      }), SpanCategory.Compute);
       const baseDomains = {
         domains: compiledBase.domains,
         domainSuffixes: compiledBase.domainSuffixes
       };
-      const compiledExtra = rejectExtraDomainset.compile({
+      const compiledExtra = compileSpan.traceChildSync('build RuleIR', () => rejectExtraDomainset.compile({
         exclude: whitelist,
         coveredBy: [baseDomains, companion]
-      });
-      const compiledPhishing = rejectPhisingDomainset.compile({
+      }), SpanCategory.Compute);
+      const compiledPhishing = compileSpan.traceChildSync('build RuleIR', () => rejectPhisingDomainset.compile({
         exclude: whitelist,
         coveredBy: [baseDomains, companion]
-      });
-      const compiledIp = rejectIP.compile();
+      }), SpanCategory.Compute);
+      const compiledIp = compileSpan.traceChildSync('build RuleIR', () => rejectIP.compile(), SpanCategory.Compute);
       return [compiledNonIp, compiledBase, compiledExtra, compiledPhishing, compiledIp] as const;
     },
     SpanCategory.Compute
@@ -271,12 +271,16 @@ export const buildRejectDomainSet = task(require.main === module, __filename)(as
 
   const adGuardIR = span.traceChildSync(
     'derive adguardhome ruleset',
-    () => RuleSet.from(baseIR)
-      .ingest(surgeRuleset(localRejectRuleset))
-      .ingest(surgeRuleset(localRejectDrop))
-      .ingest(surgeRuleset(localRejectNoDrop))
-      .ingest(surgeDomainset(localRejectExtraDomainset))
-      .compile({ exclude: { domainKeywords: filterRuleWhiteKeywords } }),
+    (deriveSpan) => {
+      const adGuardRules = RuleSet.from(baseIR)
+        .ingest(surgeRuleset(localRejectRuleset))
+        .ingest(surgeRuleset(localRejectDrop))
+        .ingest(surgeRuleset(localRejectNoDrop))
+        .ingest(surgeDomainset(localRejectExtraDomainset));
+      return deriveSpan.traceChildSync('build RuleIR', () => adGuardRules.compile({
+        exclude: { domainKeywords: filterRuleWhiteKeywords }
+      }), SpanCategory.Compute);
+    },
     SpanCategory.Compute
   );
 
@@ -338,9 +342,7 @@ export const buildRejectDomainSet = task(require.main === module, __filename)(as
     })
   ]);
 
-  const myRejectIR = new RuleSet()
-    .ingest(surgeRuleset(localMyReject))
-    .compile();
+  const myRejectIR = span.traceChildSync('build RuleIR', () => new RuleSet().ingest(surgeRuleset(localMyReject)).compile(), SpanCategory.Compute);
 
   await writeAdGuardHome(span, 'my-reject-adguardhome', OUTPUT_INTERNAL_DIR, myRejectIR, {
     title: 'Sukka\'s Ruleset - AdGuardHome Blocklist for Myself (Sukka)',

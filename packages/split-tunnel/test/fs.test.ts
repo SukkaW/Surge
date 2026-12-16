@@ -1,4 +1,3 @@
-import { tracingChannel } from 'node:diagnostics_channel';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
@@ -14,7 +13,6 @@ import { singBox } from '../src/sing-box.ts';
 import { surfboard } from '../src/surfboard.ts';
 import { adGuardHome } from '../src/adguardhome.ts';
 import { compareAndWriteFile, writeFile, writeFileLines } from '../src/fs.ts';
-import { TRACE_CHANNELS } from '../src/trace.ts';
 import { extractContentHash } from '../src/internal/content-hash.ts';
 
 describe('Artifact persistence and filesystem helpers', () => {
@@ -41,7 +39,7 @@ describe('Artifact persistence and filesystem helpers', () => {
     expect(await fsp.readFile(outPath, 'utf8')).toEqual('keep me\n');
   });
 
-  it('writes all 9 backend outputs, preserves bytes/dates/mtimes when unchanged, updates only affected targets, and emits trace events', async () => {
+  it('writes all 9 backend outputs, preserves bytes/dates/mtimes when unchanged, and updates only affected targets', async () => {
     const ir = new RuleSet()
       .addDomain('example.com')
       .addDomainSuffix('sub.org')
@@ -77,22 +75,6 @@ describe('Artifact persistence and filesystem helpers', () => {
       homepage: 'https://example.com'
     });
 
-    let emitEvents = 0;
-    let compareEvents = 0;
-    let writeEvents = 0;
-
-    const emitSub = { start() { emitEvents++; } };
-    const compareSub = { asyncEnd() { compareEvents++; } };
-    const writeSub = { asyncEnd() { writeEvents++; } };
-
-    const chEmit = tracingChannel(TRACE_CHANNELS.emit);
-    const chCompare = tracingChannel(TRACE_CHANNELS.compare);
-    const chWrite = tracingChannel(TRACE_CHANNELS.write);
-
-    chEmit.subscribe(emitSub);
-    chCompare.subscribe(compareSub);
-    chWrite.subscribe(writeSub);
-
     const writeAll = (date: Date, targetIR = ir, sources?: string[]) => Promise.all([
       writeFile(files.surgeDomain, surge.domainset(targetIR, hashMeta(date, sources))),
       writeFile(files.surgeRule, surge.ruleset(targetIR, hashMeta(date, sources))),
@@ -105,46 +87,31 @@ describe('Artifact persistence and filesystem helpers', () => {
       writeFile(files.adguard, adGuardHome.filter(targetIR, aghMeta(date)))
     ]);
 
-    try {
-      const run1 = await writeAll(date1);
-      expect(run1.length).toEqual(9);
-      expect(run1.every(r => r.status === 'created')).toEqual(true);
-      expect(emitEvents).toEqual(9);
-      expect(compareEvents).toEqual(9);
-      expect(writeEvents).toEqual(9);
+    const run1 = await writeAll(date1);
+    expect(run1.length).toEqual(9);
+    expect(run1.every(r => r.status === 'created')).toEqual(true);
 
-      // Rewind mtimes so we can assert unchanged writes do not touch mtime
-      const past = new Date('2025-01-01T00:00:00.000Z');
-      const filePaths = Object.values(files);
-      await Promise.all(filePaths.map(filePath => fsp.utimes(filePath, past, past)));
+    // Rewind mtimes so we can assert unchanged writes do not touch mtime
+    const past = new Date('2025-01-01T00:00:00.000Z');
+    const filePaths = Object.values(files);
+    await Promise.all(filePaths.map(filePath => fsp.utimes(filePath, past, past)));
 
-      const surgeContent1 = await fsp.readFile(files.surgeRule, 'utf8');
-      expect(surgeContent1).toInclude('# Test Ruleset');
-      expect(surgeContent1).toInclude('# Last Updated: 2026-01-01T00:00:00.000Z');
-      expect(surgeContent1).toInclude('# This file contains data from:');
-      expect(surgeContent1).toInclude('#   - https://a.example');
-      expect(surgeContent1).toInclude('#   - https://b.example');
-      expect(surgeContent1).toInclude('# $content-hash-v1$:');
-      expect(surgeContent1).toInclude('################## EOF ##################');
+    const surgeContent1 = await fsp.readFile(files.surgeRule, 'utf8');
+    expect(surgeContent1).toInclude('# Test Ruleset');
+    expect(surgeContent1).toInclude('# Last Updated: 2026-01-01T00:00:00.000Z');
+    expect(surgeContent1).toInclude('# This file contains data from:');
+    expect(surgeContent1).toInclude('#   - https://a.example');
+    expect(surgeContent1).toInclude('#   - https://b.example');
+    expect(surgeContent1).toInclude('# $content-hash-v1$:');
+    expect(surgeContent1).toInclude('################## EOF ##################');
 
-      // Second run with later date and reordered/deduplicated dataSources: unchanged, no write events, mtime preserved
-      emitEvents = 0;
-      compareEvents = 0;
-      writeEvents = 0;
-      const run2 = await writeAll(date2, ir, ['https://a.example', 'https://b.example']);
-      expect(run2.every(r => r.status === 'unchanged')).toEqual(true);
-      expect(emitEvents).toEqual(9);
-      expect(compareEvents).toEqual(9);
-      expect(writeEvents).toEqual(0);
-      expect(await fsp.readFile(files.surgeRule, 'utf8')).toEqual(surgeContent1);
-      const stats = await Promise.all(filePaths.map(filePath => fsp.stat(filePath)));
-      for (let i = 0, len = stats.length; i < len; i++) {
-        expect(stats[i].mtimeMs).toEqual(past.getTime());
-      }
-    } finally {
-      chEmit.unsubscribe(emitSub);
-      chCompare.unsubscribe(compareSub);
-      chWrite.unsubscribe(writeSub);
+    // Second run with later date and reordered/deduplicated dataSources: unchanged, mtime preserved
+    const run2 = await writeAll(date2, ir, ['https://a.example', 'https://b.example']);
+    expect(run2.every(r => r.status === 'unchanged')).toEqual(true);
+    expect(await fsp.readFile(files.surgeRule, 'utf8')).toEqual(surgeContent1);
+    const stats = await Promise.all(filePaths.map(filePath => fsp.stat(filePath)));
+    for (let i = 0, len = stats.length; i < len; i++) {
+      expect(stats[i].mtimeMs).toEqual(past.getTime());
     }
 
     // A rule change affecting only Surge ruleset (e.g. USER-AGENT) does not refresh domainset or Mihomo

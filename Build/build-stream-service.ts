@@ -2,7 +2,7 @@
 import { RuleSet } from 'split-tunnel';
 import { surgeRuleset } from './lib/ingest-surge';
 import type { Span } from './trace';
-import { task } from './trace';
+import { SpanCategory, task } from './trace';
 
 import { ALL, NORTH_AMERICA, EU, HK, TW, JP, KR } from '../Source/stream';
 import { SHARED_DESCRIPTION } from './constants/description';
@@ -32,12 +32,12 @@ function createRulesetForStreamService(
 
   return [
     // Domains
-    out(`non_ip/${fileId}`).write(nonIp.compile(), {
+    out(`non_ip/${fileId}`).write(span.traceChildSync('build RuleIR', () => nonIp.compile(), SpanCategory.Compute), {
       title: `Sukka's Ruleset - Stream Services: ${title}`,
       description
     }),
     // IP
-    out(`ip/${fileId}`).write(ip.compile(), {
+    out(`ip/${fileId}`).write(span.traceChildSync('build RuleIR', () => ip.compile(), SpanCategory.Compute), {
       title: `Sukka's Ruleset - Stream Services IPs: ${title}`,
       description
     })

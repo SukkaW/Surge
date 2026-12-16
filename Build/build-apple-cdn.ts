@@ -11,13 +11,13 @@ export const buildAppleCdn = task(require.main === module, __filename)(async (sp
   const res: string[] = await span.traceChildPromise('get apple cdn domains', getAppleCdnDomainsPromise, SpanCategory.Network);
 
   const out = output(span);
-  const ir = new RuleSet()
+  const ir = span.traceChildSync('build RuleIR', () => new RuleSet()
     .addDomainSuffix(res)
     .compile({
       exclude: {
         domainSuffixes: ['apps.apple.com', 'push.apple.com']
       }
-    });
+    }), SpanCategory.Compute);
 
   return out('domainset/apple_cdn').write(ir, {
     title: 'Sukka\'s Ruleset - Apple CDN',

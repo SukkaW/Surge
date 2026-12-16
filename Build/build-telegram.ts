@@ -63,7 +63,7 @@ const buildTelegramCIDR = task(require.main === module, 'build-telegram-cidr')(a
     .addCidr4(ipcidr)
     .addCidr6(ipcidr6);
 
-  return out('ip/telegram').write(rules.compile(), {
+  return out('ip/telegram').write(span.traceChildSync('build RuleIR', () => rules.compile(), SpanCategory.Compute), {
     title: 'Sukka\'s Ruleset - Telegram IP CIDR',
     description,
     // date, // With extra data source, we no longer use last-modified for file date

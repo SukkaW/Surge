@@ -11,12 +11,11 @@ import { once } from 'foxts/once';
 import * as yaml from 'yaml';
 import { appendArrayInPlace } from 'foxts/append-array-in-place';
 import { RuleSet } from 'split-tunnel';
-import { writeFile } from 'split-tunnel/fs';
 import { mihomo } from 'split-tunnel/mihomo';
 import { surge } from 'split-tunnel/surge';
 import { surgeRuleset } from './lib/ingest-surge';
 import { OUTPUT_INTERNAL_DIR, OUTPUT_MODULES_DIR, OUTPUT_MODULES_RULES_DIR, SOURCE_DIR } from './constants/dir';
-import { compareAndWriteFile, logWriteResults, output } from './lib/rules/output';
+import { compareAndWriteFile, logWriteResults, output, writeArtifact } from './lib/rules/output';
 import { $$fetch } from './lib/fetch-retry';
 
 export function createGetDnsMappingRule(allowWildcard: boolean) {
@@ -95,10 +94,10 @@ export const buildDomesticRuleset = task(require.main === module, __filename)(as
   const dataset: Array<[name: string, mapping: DNSMapping]> = ([DOH_BOOTSTRAP, DOMESTICS, DIRECTS, LAN, HOSTS] as const).flatMap(Object.entries);
 
   const out = output(span);
-  const domesticsIR = new RuleSet().ingest(surgeRuleset(domestics)).compile();
-  const domesticCdnIR = new RuleSet().ingest(surgeRuleset(domesticCdn)).compile();
-  const directsIR = new RuleSet().ingest(surgeRuleset(directs)).compile();
-  const lansIR = new RuleSet().ingest(surgeRuleset(lans)).compile();
+  const domesticsIR = span.traceChildSync('build RuleIR', () => new RuleSet().ingest(surgeRuleset(domestics)).compile(), SpanCategory.Compute);
+  const domesticCdnIR = span.traceChildSync('build RuleIR', () => new RuleSet().ingest(surgeRuleset(domesticCdn)).compile(), SpanCategory.Compute);
+  const directsIR = span.traceChildSync('build RuleIR', () => new RuleSet().ingest(surgeRuleset(directs)).compile(), SpanCategory.Compute);
+  const lansIR = span.traceChildSync('build RuleIR', () => new RuleSet().ingest(surgeRuleset(lans)).compile(), SpanCategory.Compute);
 
   return Promise.all([
     out('non_ip/domestic').write(domesticsIR, {
@@ -176,11 +175,11 @@ export const buildDomesticRuleset = task(require.main === module, __filename)(as
         }
       });
 
-      const ir = rules.compile();
+      const ir = span.traceChildSync('build RuleIR', () => rules.compile(), SpanCategory.Compute);
 
-      return span.traceChildAsync('RuleOutput#' + id, async () => {
+      return span.traceChildAsync('RuleOutput#' + id, async (childSpan) => {
         const results = await Promise.all([
-          writeFile(path.join(OUTPUT_MODULES_RULES_DIR, 'sukka_local_dns_mapping', `${id}.conf`), surge.ruleset(ir, {
+          writeArtifact(childSpan, path.join(OUTPUT_MODULES_RULES_DIR, 'sukka_local_dns_mapping', `${id}.conf`), childSpan.traceChildSync('emit surge/ruleset', () => surge.ruleset(ir, {
             title: `Sukka's Ruleset - Local DNS Mapping (${name})`,
             description: [
               ...SHARED_DESCRIPTION,
@@ -188,8 +187,8 @@ export const buildDomesticRuleset = task(require.main === module, __filename)(as
               'This is an internal rule that is only referenced by sukka_local_dns_mapping.sgmodule',
               'Do not use this file in your Rule section, all entries are included in non_ip/domestic.conf already.'
             ]
-          })),
-          writeFile(path.join(OUTPUT_INTERNAL_DIR, 'mihomo_nameserver_policy', `${id}.txt`), mihomo.classical(ir, {
+          }), SpanCategory.Compute)),
+          writeArtifact(childSpan, path.join(OUTPUT_INTERNAL_DIR, 'mihomo_nameserver_policy', `${id}.txt`), childSpan.traceChildSync('emit mihomo/classical', () => mihomo.classical(ir, {
             title: `Sukka's Ruleset - Local DNS Mapping for Mihomo NameServer Policy (${name})`,
             description: [
               ...SHARED_DESCRIPTION,
@@ -198,7 +197,7 @@ export const buildDomesticRuleset = task(require.main === module, __filename)(as
               'is similar to the RULE-SET referenced by sukka_local_dns_mapping.sgmodule.',
               'Do not use this file in your Rule section, all entries are included in non_ip/domestic.conf already.'
             ]
-          }))
+          }), SpanCategory.Compute))
         ]);
         logWriteResults(results);
       });
@@ -422,11 +421,11 @@ async function buildLANCacheRuleset(span: Span) {
 
   childSpan.stop();
 
-  const ir = rules.compile();
+  const ir = span.traceChildSync('build RuleIR', () => rules.compile(), SpanCategory.Compute);
 
-  return span.traceChildAsync('RuleOutput#lancache', async () => {
+  return span.traceChildAsync('RuleOutput#lancache', async (outputSpan) => {
     const results = await Promise.all([
-      writeFile(path.join(OUTPUT_MODULES_RULES_DIR, 'sukka_local_dns_mapping', 'lancache.conf'), surge.ruleset(ir, {
+      writeArtifact(outputSpan, path.join(OUTPUT_MODULES_RULES_DIR, 'sukka_local_dns_mapping', 'lancache.conf'), outputSpan.traceChildSync('emit surge/ruleset', () => surge.ruleset(ir, {
         title: 'Sukka\'s Ruleset - Local DNS Mapping (lancache)',
         description: [
           ...SHARED_DESCRIPTION,
@@ -434,8 +433,8 @@ async function buildLANCacheRuleset(span: Span) {
           'This is an internal rule that is only referenced by sukka_local_dns_mapping.sgmodule',
           'Do not use this file in your Rule section.'
         ]
-      })),
-      writeFile(path.join(OUTPUT_INTERNAL_DIR, 'mihomo_nameserver_policy', 'lancache.txt'), mihomo.classical(ir, {
+      }), SpanCategory.Compute)),
+      writeArtifact(outputSpan, path.join(OUTPUT_INTERNAL_DIR, 'mihomo_nameserver_policy', 'lancache.txt'), outputSpan.traceChildSync('emit mihomo/classical', () => mihomo.classical(ir, {
         title: 'Sukka\'s Ruleset - Local DNS Mapping for Mihomo NameServer Policy (lancache)',
         description: [
           ...SHARED_DESCRIPTION,
@@ -444,7 +443,7 @@ async function buildLANCacheRuleset(span: Span) {
           'is similar to the RULE-SET referenced by sukka_local_dns_mapping.sgmodule.',
           'Do not use this file in your Rule section.'
         ]
-      }))
+      }), SpanCategory.Compute))
     ]);
     logWriteResults(results);
   });

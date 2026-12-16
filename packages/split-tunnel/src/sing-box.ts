@@ -3,7 +3,6 @@ import { fastStringArrayJoin } from 'foxts/fast-string-array-join';
 import type { Artifact, RuleIR, RuleKind } from './types.ts';
 import { assembleArtifact } from './internal/artifact.ts';
 import { createTargetKeywordFilter, recordUnsupported } from './internal/emit-helpers.ts';
-import { emitChannel } from './internal/trace.ts';
 
 export interface SingboxHeadlessRule {
   domain: string[],
@@ -94,70 +93,68 @@ export function singboxSourceToLines(rule: SingboxHeadlessRule): string[] {
 }
 
 function ruleset(ir: RuleIR): Artifact {
-  return emitChannel.traceSync(() => {
-    const unsupported: Partial<Record<RuleKind, number>> = {};
-    const kwFilter = createTargetKeywordFilter(ir.domainKeywords);
+  const unsupported: Partial<Record<RuleKind, number>> = {};
+  const kwFilter = createTargetKeywordFilter(ir.domainKeywords);
 
-    let domains: string[];
-    let domainSuffixes: string[];
-    if (kwFilter === null) {
-      domains = ir.domains.slice();
-      domainSuffixes = ir.domainSuffixes.slice();
-    } else {
-      domains = [];
-      for (let i = 0, len = ir.domains.length; i < len; i++) {
-        const d = ir.domains[i];
-        if (!kwFilter(d)) {
-          domains.push(d);
-        }
-      }
-      domainSuffixes = [];
-      for (let i = 0, len = ir.domainSuffixes.length; i < len; i++) {
-        const s = ir.domainSuffixes[i];
-        if (!kwFilter(s)) {
-          domainSuffixes.push(s);
-        }
+  let domains: string[];
+  let domainSuffixes: string[];
+  if (kwFilter === null) {
+    domains = ir.domains.slice();
+    domainSuffixes = ir.domainSuffixes.slice();
+  } else {
+    domains = [];
+    for (let i = 0, len = ir.domains.length; i < len; i++) {
+      const d = ir.domains[i];
+      if (!kwFilter(d)) {
+        domains.push(d);
       }
     }
-
-    const rule: SingboxHeadlessRule = {
-      domain: domains,
-      domain_suffix: domainSuffixes
-    };
-
-    if (ir.domainKeywords.length > 0) {
-      rule.domain_keyword = ir.domainKeywords.slice();
+    domainSuffixes = [];
+    for (let i = 0, len = ir.domainSuffixes.length; i < len; i++) {
+      const s = ir.domainSuffixes[i];
+      if (!kwFilter(s)) {
+        domainSuffixes.push(s);
+      }
     }
+  }
 
-    if (
-      ir.noResolve.ipv4.length > 0
-      || ir.noResolve.ipv6.length > 0
-      || ir.ip.ipv4.length > 0
-      || ir.ip.ipv6.length > 0
-    ) {
-      const ipCidrs: string[] = [];
-      appendArrayInPlace(ipCidrs, ir.noResolve.ipv4);
-      appendArrayInPlace(ipCidrs, ir.noResolve.ipv6);
-      appendArrayInPlace(ipCidrs, ir.ip.ipv4);
-      appendArrayInPlace(ipCidrs, ir.ip.ipv6);
-      rule.ip_cidr = ipCidrs;
-    }
+  const rule: SingboxHeadlessRule = {
+    domain: domains,
+    domain_suffix: domainSuffixes
+  };
 
-    recordUnsupported(unsupported, 'domain-wildcard', ir.domainWildcards.length);
-    recordUnsupported(unsupported, 'user-agent', ir.userAgents.length);
-    recordUnsupported(unsupported, 'process-name', ir.processNames.length);
-    recordUnsupported(unsupported, 'process-path', ir.processPaths.length);
-    recordUnsupported(unsupported, 'url-regex', ir.urlRegexes.length);
-    recordUnsupported(unsupported, 'src-ip-cidr', ir.sourceIpCidrs.length);
-    recordUnsupported(unsupported, 'src-port', ir.sourcePorts.length);
-    recordUnsupported(unsupported, 'dst-port', ir.destinationPorts.length);
-    recordUnsupported(unsupported, 'protocol', ir.protocols.length);
-    recordUnsupported(unsupported, 'ip-asn', ir.noResolve.asns.length + ir.ip.asns.length);
-    recordUnsupported(unsupported, 'geoip', ir.noResolve.geoips.length + ir.ip.geoips.length);
-    recordUnsupported(unsupported, 'passthrough', ir.passthrough.length);
+  if (ir.domainKeywords.length > 0) {
+    rule.domain_keyword = ir.domainKeywords.slice();
+  }
 
-    return assembleArtifact(singboxSourceToLines(rule), null, unsupported);
-  }, { backend: 'sing-box', format: 'ruleset' });
+  if (
+    ir.noResolve.ipv4.length > 0
+    || ir.noResolve.ipv6.length > 0
+    || ir.ip.ipv4.length > 0
+    || ir.ip.ipv6.length > 0
+  ) {
+    const ipCidrs: string[] = [];
+    appendArrayInPlace(ipCidrs, ir.noResolve.ipv4);
+    appendArrayInPlace(ipCidrs, ir.noResolve.ipv6);
+    appendArrayInPlace(ipCidrs, ir.ip.ipv4);
+    appendArrayInPlace(ipCidrs, ir.ip.ipv6);
+    rule.ip_cidr = ipCidrs;
+  }
+
+  recordUnsupported(unsupported, 'domain-wildcard', ir.domainWildcards.length);
+  recordUnsupported(unsupported, 'user-agent', ir.userAgents.length);
+  recordUnsupported(unsupported, 'process-name', ir.processNames.length);
+  recordUnsupported(unsupported, 'process-path', ir.processPaths.length);
+  recordUnsupported(unsupported, 'url-regex', ir.urlRegexes.length);
+  recordUnsupported(unsupported, 'src-ip-cidr', ir.sourceIpCidrs.length);
+  recordUnsupported(unsupported, 'src-port', ir.sourcePorts.length);
+  recordUnsupported(unsupported, 'dst-port', ir.destinationPorts.length);
+  recordUnsupported(unsupported, 'protocol', ir.protocols.length);
+  recordUnsupported(unsupported, 'ip-asn', ir.noResolve.asns.length + ir.ip.asns.length);
+  recordUnsupported(unsupported, 'geoip', ir.noResolve.geoips.length + ir.ip.geoips.length);
+  recordUnsupported(unsupported, 'passthrough', ir.passthrough.length);
+
+  return assembleArtifact(singboxSourceToLines(rule), null, unsupported);
 }
 
 export const singBox = {

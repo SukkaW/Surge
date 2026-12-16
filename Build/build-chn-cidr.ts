@@ -15,8 +15,8 @@ export const buildChnCidr = task(require.main === module, __filename)(async (spa
   // Can not use SHARED_DESCRIPTION here as different license
   const description = createFileDescription('CC BY-SA 2.0');
   const out = output(span);
-  const china4IR = new RuleSet().addCidr4(filteredCidr4).compile();
-  const china6IR = new RuleSet().addCidr6(cidr6).compile();
+  const china4IR = span.traceChildSync('build RuleIR', () => new RuleSet().addCidr4(filteredCidr4).compile(), SpanCategory.Compute);
+  const china6IR = span.traceChildSync('build RuleIR', () => new RuleSet().addCidr6(cidr6).compile(), SpanCategory.Compute);
 
   return Promise.all([
     out('ip/china_ip', { preset: 'ipcidr' }).write(china4IR, {

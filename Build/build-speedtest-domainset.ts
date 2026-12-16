@@ -83,12 +83,12 @@ export const buildSpeedtestDomainSet = task(require.main === module, __filename)
       span.traceChildPromise('get librespeed backends', getLibrespeedBackendsPromise, SpanCategory.Network)
     ]);
 
-    const ir = new RuleSet()
+    const ir = span.traceChildSync('build RuleIR', () => new RuleSet()
       .ingest(surgeDomainset(localSpeedtest))
       .ingest(surgeDomainset(prevSpeedtest))
       .addDomain(speedtestHosts)
       .addDomain(librespeedBackends)
-      .compile();
+      .compile(), SpanCategory.Compute);
 
     return speedtest.write(ir, {
       title: 'Sukka\'s Ruleset - Speedtest Domains',

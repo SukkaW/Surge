@@ -1,12 +1,11 @@
-import { tracingChannel } from 'node:diagnostics_channel';
 import path from 'node:path';
 import picocolors from 'picocolors';
-import type { HashBannerMetadata, RuleIR } from 'split-tunnel';
+import type { Artifact, HashBannerMetadata, RuleIR } from 'split-tunnel';
 import { adGuardHome } from 'split-tunnel/adguardhome';
 import type { AdGuardBannerMetadata } from 'split-tunnel/adguardhome';
 import {
   compareAndWriteFile as splitTunnelCompareAndWriteFile,
-  writeFile,
+  writeFile as splitTunnelWriteFile,
   writeFileLines as splitTunnelWriteFileLines
 } from 'split-tunnel/fs';
 import type { WriteFileResult } from 'split-tunnel/fs';
@@ -15,15 +14,8 @@ import { mihomo } from 'split-tunnel/mihomo';
 import { singBox } from 'split-tunnel/sing-box';
 import { surfboard } from 'split-tunnel/surfboard';
 import { surge } from 'split-tunnel/surge';
-import { TRACE_CHANNELS } from 'split-tunnel/trace';
-import type {
-  BuildIRTraceContext,
-  CompareTraceContext,
-  EmitTraceContext,
-  WriteFileTraceContext
-} from 'split-tunnel/trace';
 
-import { activeSpanStorage, SpanCategory } from '../../trace';
+import { SpanCategory } from '../../trace';
 import type { Span } from '../../trace';
 import {
   OUTPUT_CLASH_DIR,
@@ -41,76 +33,20 @@ const ADGUARD_BANNER_DEFAULTS = {
   homepage: 'https://github.com/SukkaW/Surge'
 } as const;
 
-// Subscribe Build/trace to split-tunnel's diagnostics_channel tracing channels
-// so live spans (including accurate eventLoopUtilization samples) are recorded with zero Span code in split-tunnel.
-const activeSpans = new WeakMap<object, Span>();
-
-function stopSpan(ctx: object): void {
-  const span = activeSpans.get(ctx);
-  if (span) {
-    activeSpans.delete(ctx);
-    span.stop();
+export function writeArtifact(span: Span, filePath: string, artifact: Artifact): Promise<WriteFileResult> {
+  if (artifact.content === null) {
+    return Promise.resolve({ filePath, status: 'skipped' });
   }
-}
-
-function attachSyncSpanChannel<T extends object>(
-  channelName: string,
-  getSpanName: (ctx: T) => string,
-  category?: SpanCategory
-): void {
-  const ch = tracingChannel<T, Span | undefined>(channelName);
-  ch.start.bindStore(activeSpanStorage, (ctx) => {
-    const parent = activeSpanStorage.getStore();
-    if (!parent) return;
-    const child = parent.traceChild(getSpanName(ctx), category);
-    child.traceResult.sync = true;
-    activeSpans.set(ctx, child);
-    return child;
-  });
-  ch.subscribe({
-    end: stopSpan
+  return span.traceChildAsync('writing ' + filePath, async (fileSpan) => {
+    const result = await splitTunnelWriteFile(filePath, artifact);
+    if (result.status === 'unchanged') {
+      fileSpan.setCategory(SpanCategory.FsRead);
+    } else if (result.status === 'created' || result.status === 'updated') {
+      fileSpan.setCategory(SpanCategory.FsWrite);
+    }
+    return result;
   });
 }
-
-function attachAsyncSpanChannel<T extends object>(
-  channelName: string,
-  getSpanName: (ctx: T) => string,
-  category?: SpanCategory
-): void {
-  const ch = tracingChannel<T, Span | undefined>(channelName);
-  ch.start.bindStore(activeSpanStorage, (ctx) => {
-    const parent = activeSpanStorage.getStore();
-    if (!parent) return;
-    const child = parent.traceChild(getSpanName(ctx), category);
-    activeSpans.set(ctx, child);
-    return child;
-  });
-  ch.subscribe({
-    asyncEnd: stopSpan,
-    error: stopSpan
-  });
-}
-
-attachSyncSpanChannel<BuildIRTraceContext>(
-  TRACE_CHANNELS.buildIR,
-  () => 'build RuleIR',
-  SpanCategory.Compute
-);
-attachSyncSpanChannel<EmitTraceContext>(
-  TRACE_CHANNELS.emit,
-  ctx => `emit ${ctx.backend}/${ctx.format}`,
-  SpanCategory.Compute
-);
-attachAsyncSpanChannel<CompareTraceContext>(
-  TRACE_CHANNELS.compare,
-  ctx => 'compare ' + ctx.filePath,
-  SpanCategory.FsRead
-);
-attachAsyncSpanChannel<WriteFileTraceContext>(
-  TRACE_CHANNELS.write,
-  ctx => 'writing ' + ctx.filePath,
-  SpanCategory.FsWrite
-);
 
 export function logWriteResult(result: WriteFileResult): void {
   if (result.status === 'created') {
@@ -127,12 +63,20 @@ export function logWriteResults(results: readonly WriteFileResult[]): void {
 }
 
 export async function compareAndWriteFile(span: Span, lines: readonly string[], filePath: string): Promise<void> {
-  const result = await activeSpanStorage.run(span, () => splitTunnelCompareAndWriteFile(filePath, lines));
+  const result = await span.traceChildAsync('writing ' + filePath, async (fileSpan) => {
+    const res = await splitTunnelCompareAndWriteFile(filePath, lines);
+    fileSpan.setCategory(res.status === 'unchanged' ? SpanCategory.FsRead : SpanCategory.FsWrite);
+    return res;
+  });
   logWriteResult(result);
 }
 
 export function writeFileLines(span: Span, lines: readonly string[], filePath: string): Promise<void> {
-  return activeSpanStorage.run(span, () => splitTunnelWriteFileLines(filePath, lines));
+  return span.traceChildAsync(
+    'writing ' + filePath,
+    () => splitTunnelWriteFileLines(filePath, lines),
+    SpanCategory.FsWrite
+  );
 }
 
 function materializeMetadata(metadata: HashBannerMetadata): HashBannerMetadata {
@@ -209,12 +153,12 @@ export function output(span: Span, baseDir?: string): OutputResolver {
       return {
         paths,
         write(ir: RuleIR, metadata: HashBannerMetadata): Promise<WriteFileResult[]> {
-          return span.traceChildAsync('RuleOutput#' + logicalPath, async () => {
+          return span.traceChildAsync('RuleOutput#' + logicalPath, async (childSpan) => {
             const meta = materializeMetadata(metadata);
             const results = await Promise.all([
-              writeFile(paths.surge, surge.domainset(ir, meta)),
-              writeFile(paths.mihomo, mihomo.domainset(ir, meta)),
-              writeFile(paths.singBox, singBox.ruleset(ir))
+              writeArtifact(childSpan, paths.surge, childSpan.traceChildSync('emit surge/domainset', () => surge.domainset(ir, meta), SpanCategory.Compute)),
+              writeArtifact(childSpan, paths.mihomo, childSpan.traceChildSync('emit mihomo/domainset', () => mihomo.domainset(ir, meta), SpanCategory.Compute)),
+              writeArtifact(childSpan, paths.singBox, childSpan.traceChildSync('emit sing-box/ruleset', () => singBox.ruleset(ir), SpanCategory.Compute))
             ]);
             logWriteResults(results);
             return results;
@@ -233,15 +177,15 @@ export function output(span: Span, baseDir?: string): OutputResolver {
       return {
         paths,
         write(ir: RuleIR, metadata: HashBannerMetadata): Promise<WriteFileResult[]> {
-          return span.traceChildAsync('RuleOutput#' + logicalPath, async () => {
+          return span.traceChildAsync('RuleOutput#' + logicalPath, async (childSpan) => {
             const meta = materializeMetadata(metadata);
             const mihomoArtifact = preset === 'ipcidr'
-              ? mihomo.ipcidr(ir, meta)
-              : mihomo.classical(ir, meta);
+              ? childSpan.traceChildSync('emit mihomo/ipcidr', () => mihomo.ipcidr(ir, meta), SpanCategory.Compute)
+              : childSpan.traceChildSync('emit mihomo/classical', () => mihomo.classical(ir, meta), SpanCategory.Compute);
             const results = await Promise.all([
-              writeFile(paths.surge, surge.ruleset(ir, meta)),
-              writeFile(paths.mihomo, mihomoArtifact),
-              writeFile(paths.singBox, singBox.ruleset(ir))
+              writeArtifact(childSpan, paths.surge, childSpan.traceChildSync('emit surge/ruleset', () => surge.ruleset(ir, meta), SpanCategory.Compute)),
+              writeArtifact(childSpan, paths.mihomo, mihomoArtifact),
+              writeArtifact(childSpan, paths.singBox, childSpan.traceChildSync('emit sing-box/ruleset', () => singBox.ruleset(ir), SpanCategory.Compute))
             ]);
             logWriteResults(results);
             return results;
@@ -274,17 +218,17 @@ export function output(span: Span, baseDir?: string): OutputResolver {
     return {
       paths,
       write(ir: RuleIR, metadata: HashBannerMetadata): Promise<WriteFileResult[]> {
-        return span.traceChildAsync('RuleOutput#' + logicalPath, async () => {
+        return span.traceChildAsync('RuleOutput#' + logicalPath, async (childSpan) => {
           const meta = materializeMetadata(metadata);
           const writes: Array<Promise<WriteFileResult>> = [
-            writeFile(paths.surge, surge.ruleset(ir, meta)),
-            writeFile(paths.mihomo, mihomo.classical(ir, meta)),
-            writeFile(paths.legacyClashPremium, legacyClashPremium.classical(ir, meta)),
-            writeFile(paths.surfboard, surfboard.ruleset(ir, meta)),
-            writeFile(paths.singBox, singBox.ruleset(ir))
+            writeArtifact(childSpan, paths.surge, childSpan.traceChildSync('emit surge/ruleset', () => surge.ruleset(ir, meta), SpanCategory.Compute)),
+            writeArtifact(childSpan, paths.mihomo, childSpan.traceChildSync('emit mihomo/classical', () => mihomo.classical(ir, meta), SpanCategory.Compute)),
+            writeArtifact(childSpan, paths.legacyClashPremium, childSpan.traceChildSync('emit legacy-clash-premium/classical', () => legacyClashPremium.classical(ir, meta), SpanCategory.Compute)),
+            writeArtifact(childSpan, paths.surfboard, childSpan.traceChildSync('emit surfboard/ruleset', () => surfboard.ruleset(ir, meta), SpanCategory.Compute)),
+            writeArtifact(childSpan, paths.singBox, childSpan.traceChildSync('emit sing-box/ruleset', () => singBox.ruleset(ir), SpanCategory.Compute))
           ];
           if (paths.mitmModule) {
-            writes.push(writeFile(paths.mitmModule, emitSurgeMitmSgmodule(ir)));
+            writes.push(writeArtifact(childSpan, paths.mitmModule, childSpan.traceChildSync('emit surge/mitm-sgmodule', () => emitSurgeMitmSgmodule(ir), SpanCategory.Compute)));
           }
           const results = await Promise.all(writes);
           logWriteResults(results);
@@ -304,10 +248,11 @@ export function writeAdGuardHome(
   ir: RuleIR,
   metadata: AdGuardBannerMetadata
 ): Promise<WriteFileResult> {
-  return span.traceChildAsync('RuleOutput#' + id, async () => {
-    const result = await writeFile(
+  return span.traceChildAsync('RuleOutput#' + id, async (childSpan) => {
+    const result = await writeArtifact(
+      childSpan,
       path.join(outputDir, `${id}.txt`),
-      adGuardHome.filter(ir, { ...ADGUARD_BANNER_DEFAULTS, ...metadata })
+      childSpan.traceChildSync('emit adguardhome/filter', () => adGuardHome.filter(ir, { ...ADGUARD_BANNER_DEFAULTS, ...metadata }), SpanCategory.Compute)
     );
     logWriteResult(result);
     return result;
