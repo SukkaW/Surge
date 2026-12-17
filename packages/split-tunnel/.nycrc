@@ -1,0 +1,19 @@
+{
+  "extends": "@istanbuljs/nyc-config-typescript",
+  "check-coverage": true,
+  "extension": [".ts", ".tsx"],
+  "all": true,
+  "include": [
+    "src/**/*.[tj]s?(x)"
+  ],
+  "exclude": [
+    "src/**/*.bench.[tj]s?(x)",
+    "src/**/_*.[tj]s?(x)"
+  ],
+  "reporter": [
+    "lcov",
+    "text",
+    "text-summary"
+  ],
+  "report-dir": "coverage"
+}

@@ -12,7 +12,7 @@ import { fastStringCompare } from 'foxts/fast-string-compare';
 import type { VoidOrVoidArray } from './lib/misc';
 import picocolors from 'picocolors';
 import { tagged as html } from 'foxts/tagged';
-import { compareAndWriteFile } from './lib/create-file';
+import { compareAndWriteFile } from './lib/rules/output';
 import { appendArrayInPlace } from 'foxts/append-array-in-place';
 
 const priorityOrder: Record<'default' | string & {}, number> = {

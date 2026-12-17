@@ -81,8 +81,8 @@ const buildFinishedLock = path.join(ROOT_DIR, '.BUILD_FINISHED');
   const cpuAtStart = process.cpuUsage();
 
   // The one thread farm every off-main-thread job goes through: the reject
-  // sources / phishing parse, the two trie-heavy CDN tasks, and any FileOutput
-  // that crosses the offload threshold. Booted here rather than on first use so
+  // sources / phishing parse and the two trie-heavy CDN tasks. Booted here
+  // rather than on first use so
   // the ~250ms-per-thread spin-up overlaps the first downloads instead of landing
   // on the critical path. Everything else is I/O-bound and stays on this thread.
   warmBuildWorkerFarm();

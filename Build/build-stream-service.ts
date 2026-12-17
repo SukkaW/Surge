@@ -1,34 +1,46 @@
 // @ts-check
+import { RuleSet } from 'split-tunnel';
+import { surgeRuleset } from './lib/ingest-surge';
 import type { Span } from './trace';
-import { task } from './trace';
+import { SpanCategory, task } from './trace';
 
 import { ALL, NORTH_AMERICA, EU, HK, TW, JP, KR } from '../Source/stream';
 import { SHARED_DESCRIPTION } from './constants/description';
-import { RulesetOutput } from './lib/rules/ruleset';
+import { output } from './lib/rules/output';
 
 function createRulesetForStreamService(
   span: Span,
   fileId: string, title: string,
   streamServices: Array<import('../Source/stream').StreamService>
 ) {
+  const description = [
+    ...SHARED_DESCRIPTION,
+    '',
+    ...streamServices.map((i) => `- ${i.name}`)
+  ];
+
+  const out = output(span);
+  const nonIp = new RuleSet();
+  const ip = new RuleSet();
+  for (let i = 0, len = streamServices.length; i < len; i++) {
+    const service = streamServices[i];
+    nonIp.ingest(surgeRuleset(service.rules));
+    if (service.ip) {
+      ip.noResolve.addCidr4(service.ip.v4).addCidr6(service.ip.v6);
+    }
+  }
+
   return [
     // Domains
-    new RulesetOutput(span, fileId, 'non_ip')
-      .withTitle(`Sukka's Ruleset - Stream Services: ${title}`)
-      .appendDescription(SHARED_DESCRIPTION)
-      .appendDescription('')
-      .appendDescription(streamServices.map((i) => `- ${i.name}`))
-      .addFromRuleset(streamServices.flatMap((i) => i.rules))
-      .write(),
+    out(`non_ip/${fileId}`).write(span.traceChildSync('build RuleIR', () => nonIp.compile(), SpanCategory.Compute), {
+      title: `Sukka's Ruleset - Stream Services: ${title}`,
+      description
+    }),
     // IP
-    new RulesetOutput(span, fileId, 'ip')
-      .withTitle(`Sukka's Ruleset - Stream Services IPs: ${title}`)
-      .appendDescription(SHARED_DESCRIPTION)
-      .appendDescription('')
-      .appendDescription(streamServices.map((i) => `- ${i.name}`))
-      .bulkAddCIDR4NoResolve(streamServices.flatMap(i => i.ip?.v4 ?? []))
-      .bulkAddCIDR6NoResolve(streamServices.flatMap(i => i.ip?.v6 ?? []))
-      .write()
+    out(`ip/${fileId}`).write(span.traceChildSync('build RuleIR', () => ip.compile(), SpanCategory.Compute), {
+      title: `Sukka's Ruleset - Stream Services IPs: ${title}`,
+      description
+    })
   ];
 }
 

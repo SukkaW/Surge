@@ -74,9 +74,7 @@ export async function parseGfwList() {
   for (let i = 0, len = lines.length; i < len; i++) {
     const l = lines[i];
     const line = processLine(l);
-    if (!line) continue;
-
-    if (gfwlistIgnoreLineKwfilter(line)) {
+    if (!line || gfwlistIgnoreLineKwfilter(line)) {
       continue;
     }
     if (line.startsWith('@@||')) {
