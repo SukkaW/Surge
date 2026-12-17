@@ -243,8 +243,8 @@ importers:
         specifier: ^1.1.1
         version: 1.1.1
       split-tunnel:
-        specifier: workspace:*
-        version: link:packages/split-tunnel
+        specifier: ^0.1.0
+        version: 0.1.0
       stable-hash:
         specifier: ^0.0.6
         version: 0.0.6
@@ -2824,6 +2824,9 @@ packages:
   spawn-wrap@3.0.0:
     resolution: {integrity: sha512-z+s5vv4KzFPJVddGab0xX2n7kQPGMdNUX5l9T8EJqsXdKTWpcxmAqWHpsgHEXoC1taGBCc7b79bi62M5kdbrxQ==}
     engines: {node: '>=8'}
+
+  split-tunnel@0.1.0:
+    resolution: {integrity: sha512-yTHp0CBnchqkAeVHkdxq74JTvpIb3W6cIERXByEEMu7VJHrtXiVQTB9nCezVbuGok1DQ1V0sE/4R/ZO8YlfOow==}
 
   sprintf-js@1.0.3:
     resolution: {integrity: sha512-D9cPgkvLlV3t3IzL0D0YLvGA9Ahk4PcvVwUbN0dSGr1aP0Nrt4AEnTUbuGvquEC0mA64Gqt1fzirlRs5ibXx8g==}
@@ -5421,6 +5424,13 @@ snapshots:
       rimraf: 6.1.5
       signal-exit: 3.0.7
       which: 2.0.2
+
+  split-tunnel@0.1.0:
+    dependencies:
+      fast-cidr-tools: 0.3.5
+      fast-escape-regexp: 1.0.1
+      foxts: 5.9.2
+      hntrie: 1.2.0
 
   sprintf-js@1.0.3: {}
 
