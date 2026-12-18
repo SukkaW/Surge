@@ -88,7 +88,7 @@
     "@swc-node/register": "^1.12.1",
     "@swc/core": "1.16.22",
     "@types/mocha": "^10.0.10",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "bunchee": "^6.12.2",
     "earl": "^2.0.0",
     "mocha": "^12.0.3",
