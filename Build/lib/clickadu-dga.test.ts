@@ -26,13 +26,28 @@ describe('clickadu-dga', () => {
   });
 
   it('uses .com between 2026-07-06 and 2026-07-20', () => {
-    expect(getClickaduDgaDomain(at('2026-07-10T00:00:00Z'), 0)).toMatchRegex(/^[a-z]{8,12}\.com$/);
-    expect(getClickaduDgaDomain(at('2026-07-20T00:00:00Z'), 0)).toMatchRegex(/^[a-z]{8,12}\.in$/);
+    expect(getClickaduDgaDomain(at('2026-07-10T00:00:00Z'), 0)).toEqual('omnapdpfa.com');
+    expect(getClickaduDgaDomain(at('2026-07-20T00:00:00Z'), 0)).toEqual('mawrremur.in');
   });
 
   it('freezes after the loader time cap', () => {
-    const last = getClickaduDgaDomain(at('2026-12-18T18:00:00Z'), 0);
-    expect(getClickaduDgaDomain(at('2027-03-01T00:00:00Z'), 0)).toEqual(last);
+    expect(getClickaduDgaDomain(at('2027-06-17T18:00:00Z'), 0)).toEqual('jijaktpu.de');
+    expect(getClickaduDgaDomain(at('2027-06-18T00:00:00Z'), 0)).toEqual('jijaktpu.de');
+  });
+
+  it('alternates .in and .de after the previous cap', () => {
+    expect(getClickaduDgaDomain(at('2026-12-18T23:59:59.999Z'), 0)).toEqual('onmgaqjtedci.in');
+    expect(getClickaduDgaDomain(at('2026-12-19T00:00:00Z'), 0)).toEqual('nmebcuabzji.in');
+    expect(getClickaduDgaDomain(at('2026-12-19T06:00:00Z'), 0)).toEqual('pagazqoxgn.de');
+    expect(getClickaduDgaDomain(at('2026-12-19T12:00:00Z'), 0)).toEqual('akxqidhfo.in');
+  });
+
+  it('applies bucket exceptions only to the affected timezone groups', () => {
+    expect(getClickaduDgaDomain(at('2027-02-16T12:00:00Z'), 0)).toEqual('zumarhvu.in');
+    const t = at('2027-04-05T00:00:00Z');
+    expect(getClickaduDgaDomain(t, -180)).toEqual('wwoawjwako.in');
+    expect(getClickaduDgaDomain(t, 300)).toEqual('ohwakjohb.in');
+    expect(getClickaduDgaDomain(at('2027-04-19T00:00:00Z'), -480)).toEqual('hufoztovmdac.in');
   });
 
   it('rejects timestamps before the implemented branch', () => {
