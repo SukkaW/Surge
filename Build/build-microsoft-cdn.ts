@@ -1,6 +1,8 @@
 import { SpanCategory, task } from './trace';
 import { SHARED_DESCRIPTION } from './constants/description';
-import { RulesetOutput } from './lib/rules/ruleset';
+import { RuleSet } from 'split-tunnel';
+import { surgeRuleset } from './lib/ingest-surge';
+import { output } from './lib/rules/output';
 import { RULES, PROBE_DOMAINS, DOMAINS, DOMAIN_SUFFIXES, BLACKLIST } from './constants/microsoft-cdn';
 import { HostnameSmolTrie } from 'hntrie/smol';
 import { fetchRemoteTextByLine } from './lib/fetch-text-by-line';
@@ -27,16 +29,20 @@ export const buildMicrosoftCdn = task(require.main === module, __filename)(async
     return [domains, domainSuffixes] as [string[], string[]];
   });
 
-  return new RulesetOutput(span, 'microsoft_cdn', 'non_ip')
-    .withTitle('Sukka\'s Ruleset - Microsoft CDN')
-    .appendDescription(SHARED_DESCRIPTION)
-    .appendDescription(
+  const out = output(span);
+  const ir = span.traceChildSync('build RuleIR', () => new RuleSet()
+    .ingest(surgeRuleset(RULES))
+    .addDomain(domains)
+    .addDomainSuffix(domainSuffixes)
+    .compile(), SpanCategory.Compute);
+
+  return out('non_ip/microsoft_cdn').write(ir, {
+    title: 'Sukka\'s Ruleset - Microsoft CDN',
+    description: [
+      ...SHARED_DESCRIPTION,
       '',
       'This file contains Microsoft\'s domains using their China mainland CDN servers.'
-    )
-    .addFromRuleset(RULES)
-    .appendDataSource('https://github.com/felixonmars/dnsmasq-china-list')
-    .bulkAddDomain(domains)
-    .bulkAddDomainSuffix(domainSuffixes)
-    .write();
+    ],
+    dataSources: ['https://github.com/felixonmars/dnsmasq-china-list']
+  });
 });

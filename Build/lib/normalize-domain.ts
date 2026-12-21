@@ -67,9 +67,7 @@ export function fastNormalizeDomain(domain: string, parsed: TldTsParsed | null =
 }
 
 export function normalizeDomain(domain: string, parsed: TldTsParsed | null = null) {
-  if (domain.length === 0) return null;
-
-  if (isProbablyIpv4(domain) || isProbablyIpv6(domain)) {
+  if ((domain.length === 0) || isProbablyIpv4(domain) || isProbablyIpv6(domain)) {
     return null;
   }
 

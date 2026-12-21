@@ -1,0 +1,64 @@
+name: Automatic Publish
+on:
+  push:
+    branches:
+      - master
+    tags-ignore:
+      - "**"
+    paths:
+      - "packages/split-tunnel/**"
+      - "!packages/split-tunnel/**/*.md"
+      - "!packages/split-tunnel/**/.gitignore"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "tsconfig.base.json"
+      - "tsconfig.json"
+      - "eslint.config.js"
+      - ".node-version"
+      - ".github/workflows/publish.yml"
+  pull_request: null
+jobs:
+  publish:
+    name: Publish
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: setup_pnpm
+        uses: pnpm/setup@v2
+        background: true
+        with:
+          install: false
+          cache: true
+      - id: setup_node
+        uses: actions/setup-node@v6
+        background: true
+        with:
+          node-version-file: ".node-version"
+          check-latest: true
+          package-manager-cache: false
+          registry-url: "https://registry.npmjs.org"
+      - wait: [setup_pnpm, setup_node]
+      - run: pnpm config set --location=global minimumReleaseAge 0
+      - run: pnpm install
+      - run: pnpm --filter split-tunnel run build
+      - run: pnpm --filter split-tunnel run lint
+      - run: pnpm --filter split-tunnel run typecheck
+      - run: pnpm --filter split-tunnel run test
+      - name: Publish
+        run: |
+          if git log -1 --pretty=%B | grep "^release: [0-9]\+\.[0-9]\+\.[0-9]\+$";
+          then
+            pnpm publish -r --provenance --access public
+          elif git log -1 --pretty=%B | grep "^release: [0-9]\+\.[0-9]\+\.[0-9]\+";
+          then
+            pnpm publish -r --tag next --provenance --access public
+          else
+            echo "Not a release, skipping publish"
+          fi
+        env:
+          NPM_CONFIG_PROVENANCE: true

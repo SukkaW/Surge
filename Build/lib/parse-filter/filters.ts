@@ -23,8 +23,6 @@ const enum ParseType {
   NotParsed = 2000
 }
 
-export { type ParseType };
-
 /** Plain data: safe to hand across a worker thread boundary */
 export type ProcessFilterRulesResult = Record<
   'whiteDomains'

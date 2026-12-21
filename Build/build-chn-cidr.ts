@@ -1,7 +1,7 @@
 import { fetchRemoteTextLines } from './lib/fetch-text-by-line';
 import { SpanCategory, task } from './trace';
-
-import { IPListOutput } from './lib/rules/ip';
+import { RuleSet } from 'split-tunnel';
+import { output } from './lib/rules/output';
 import { createFileDescription } from './constants/description';
 
 const getChnCidrPromise = Promise.all([
@@ -14,21 +14,20 @@ export const buildChnCidr = task(require.main === module, __filename)(async (spa
 
   // Can not use SHARED_DESCRIPTION here as different license
   const description = createFileDescription('CC BY-SA 2.0');
+  const out = output(span);
+  const china4IR = span.traceChildSync('build RuleIR', () => new RuleSet().addCidr4(filteredCidr4).compile(), SpanCategory.Compute);
+  const china6IR = span.traceChildSync('build RuleIR', () => new RuleSet().addCidr6(cidr6).compile(), SpanCategory.Compute);
 
   return Promise.all([
-    new IPListOutput(span, 'china_ip', false)
-      .withTitle('Sukka\'s Ruleset - Mainland China IPv4 CIDR')
-      .withDescription(description)
-      .appendDataSource('https://chnroutes2.cdn.skk.moe/chnroutes.txt')
-      .bulkAddCIDR4(filteredCidr4)
-      .write(),
-    new IPListOutput(span, 'china_ip_ipv6', false)
-      .withTitle('Sukka\'s Ruleset - Mainland China IPv6 CIDR')
-      .withDescription(description)
-      .appendDataSource(
-        'https://github.com/gaoyifan/china-operator-ip'
-      )
-      .bulkAddCIDR6(cidr6)
-      .write()
+    out('ip/china_ip', { preset: 'ipcidr' }).write(china4IR, {
+      title: 'Sukka\'s Ruleset - Mainland China IPv4 CIDR',
+      description,
+      dataSources: ['https://chnroutes2.cdn.skk.moe/chnroutes.txt']
+    }),
+    out('ip/china_ip_ipv6', { preset: 'ipcidr' }).write(china6IR, {
+      title: 'Sukka\'s Ruleset - Mainland China IPv6 CIDR',
+      description,
+      dataSources: ['https://github.com/gaoyifan/china-operator-ip']
+    })
   ]);
 });

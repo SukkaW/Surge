@@ -1,0 +1,97 @@
+{
+  "name": "split-tunnel",
+  "version": "0.1.0",
+  "description": "Programmatic split-tunnel rule builder",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SukkaW/Surge.git",
+    "directory": "packages/split-tunnel"
+  },
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./surge": {
+      "types": "./dist/surge.d.ts",
+      "import": "./dist/surge.mjs",
+      "require": "./dist/surge.js",
+      "default": "./dist/surge.js"
+    },
+    "./mihomo": {
+      "types": "./dist/mihomo.d.ts",
+      "import": "./dist/mihomo.mjs",
+      "require": "./dist/mihomo.js",
+      "default": "./dist/mihomo.js"
+    },
+    "./legacy-clash-premium": {
+      "types": "./dist/legacy-clash-premium.d.ts",
+      "import": "./dist/legacy-clash-premium.mjs",
+      "require": "./dist/legacy-clash-premium.js",
+      "default": "./dist/legacy-clash-premium.js"
+    },
+    "./sing-box": {
+      "types": "./dist/sing-box.d.ts",
+      "import": "./dist/sing-box.mjs",
+      "require": "./dist/sing-box.js",
+      "default": "./dist/sing-box.js"
+    },
+    "./surfboard": {
+      "types": "./dist/surfboard.d.ts",
+      "import": "./dist/surfboard.mjs",
+      "require": "./dist/surfboard.js",
+      "default": "./dist/surfboard.js"
+    },
+    "./adguardhome": {
+      "types": "./dist/adguardhome.d.ts",
+      "import": "./dist/adguardhome.mjs",
+      "require": "./dist/adguardhome.js",
+      "default": "./dist/adguardhome.js"
+    },
+    "./fs": {
+      "types": "./dist/fs.d.ts",
+      "import": "./dist/fs.mjs",
+      "require": "./dist/fs.js",
+      "default": "./dist/fs.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "lint": "eslint --format=sukka .",
+    "typecheck": "tsc --build --noEmit",
+    "build": "bunchee --minify --no-sourcemap",
+    "test": "SWC_NODE_IGNORE_DYNAMIC=1 SWC_NODE_INLINE_SOURCE_MAP=1 nyc mocha --require @swc-node/register --full-trace 'test/**/*.test.ts'"
+  },
+  "keywords": [
+    "split-tunnel",
+    "ruleset",
+    "surge",
+    "clash",
+    "mihomo",
+    "sing-box"
+  ],
+  "author": "Sukka <https://skk.moe>",
+  "license": "MIT",
+  "dependencies": {
+    "fast-cidr-tools": "^0.3.5",
+    "fast-escape-regexp": "^1.0.1",
+    "foxts": "^5.9.2",
+    "hntrie": "^1.2.0"
+  },
+  "devDependencies": {
+    "@istanbuljs/nyc-config-typescript": "^1.0.2",
+    "@swc-node/register": "^1.12.1",
+    "@swc/core": "1.16.22",
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^26.6.12",
+    "bunchee": "^6.12.2",
+    "earl": "^2.0.0",
+    "mocha": "^12.0.3",
+    "nyc": "^18.0.0"
+  }
+}

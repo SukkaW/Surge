@@ -1,6 +1,8 @@
 // @ts-check
 
 import * as path from 'node:path';
+import { RuleSet } from 'split-tunnel';
+import { surgeDomainset, surgeRuleset } from './lib/ingest-surge';
 import { readFileByLine } from './lib/fetch-text-by-line';
 import { processLine } from './lib/process-line';
 import type { Span } from './trace';
@@ -9,8 +11,7 @@ import { SHARED_DESCRIPTION } from './constants/description';
 import { fdir as Fdir } from 'fdir';
 import { appendArrayInPlace } from 'foxts/append-array-in-place';
 import { SOURCE_DIR } from './constants/dir';
-import { DomainsetOutput } from './lib/rules/domainset';
-import { RulesetOutput } from './lib/rules/ruleset';
+import { output } from './lib/rules/output';
 
 const MAGIC_COMMAND_SKIP = '# $ custom_build_script';
 const MAGIC_COMMAND_TITLE = '# $ meta_title ';
@@ -125,19 +126,27 @@ async function transform(parentSpan: Span, sourcePath: string, relativePath: str
         finalDescriptions = SHARED_DESCRIPTION;
       }
 
+      const out = output(span);
+
       if (type === 'domainset') {
-        return new DomainsetOutput(span, id)
-          .withTitle(title)
-          .withDescription(finalDescriptions)
-          .addFromDomainset(lines)
-          .write();
+        const ir = span.traceChildSync('build RuleIR', () => new RuleSet().ingest(surgeDomainset(lines)).compile(), SpanCategory.Compute);
+        return out(`domainset/${id}`).write(ir, {
+          title,
+          description: finalDescriptions
+        });
       }
 
-      return new RulesetOutput(span, id, type)
-        .withTitle(title)
-        .withDescription(finalDescriptions)
-        .withMitmSgmodulePath(sgmoduleName)
-        .addFromRuleset(lines)
-        .write();
+      const ir = span.traceChildSync('build RuleIR', () => new RuleSet().ingest(surgeRuleset(lines)).compile(), SpanCategory.Compute);
+      if (type === 'non_ip') {
+        return out(`non_ip/${id}`, sgmoduleName ? { mitmModule: sgmoduleName } : undefined).write(ir, {
+          title,
+          description: finalDescriptions
+        });
+      }
+
+      return out(`ip/${id}`).write(ir, {
+        title,
+        description: finalDescriptions
+      });
     });
 }

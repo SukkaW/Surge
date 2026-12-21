@@ -1,13 +1,15 @@
 import { appendArrayInPlace } from 'foxts/append-array-in-place';
+import { RuleSet } from 'split-tunnel';
+import { surgeRuleset } from './lib/ingest-surge';
 import { GLOBAL } from '../Source/non_ip/global';
 import { createGetDnsMappingRule } from './build-domestic-direct-lan-ruleset-dns-mapping-module';
 import { SOURCE_DIR } from './constants/dir';
-import { task } from './trace';
+import { SpanCategory, task } from './trace';
 import { once } from 'foxts/once';
 import path from 'node:path';
 import { readFileIntoProcessedArray } from './lib/fetch-text-by-line';
 import { SHARED_DESCRIPTION } from './constants/description';
-import { RulesetOutput } from './lib/rules/ruleset';
+import { output } from './lib/rules/output';
 
 const getGlobalRulesetPromise = once(async () => {
   const globals = await readFileIntoProcessedArray(path.join(SOURCE_DIR, 'non_ip/global.conf'));
@@ -24,13 +26,14 @@ const getGlobalRulesetPromise = once(async () => {
 
 export const buildGlobalRuleset = task(require.main === module, __filename)(async (span) => {
   const [globals] = await getGlobalRulesetPromise();
-  return new RulesetOutput(span, 'global', 'non_ip')
-    .withTitle('Sukka\'s Ruleset - General Global Services')
-    .appendDescription(
-      SHARED_DESCRIPTION,
+  const out = output(span);
+  const ir = span.traceChildSync('build RuleIR', () => new RuleSet().ingest(surgeRuleset(globals)).compile(), SpanCategory.Compute);
+  return out('non_ip/global').write(ir, {
+    title: 'Sukka\'s Ruleset - General Global Services',
+    description: [
+      ...SHARED_DESCRIPTION,
       '',
       'This file contains rules for services that are NOT available inside the Mainland China.'
-    )
-    .addFromRuleset(globals)
-    .write();
+    ]
+  });
 });

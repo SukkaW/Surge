@@ -12,7 +12,7 @@ import { fastStringCompare } from 'foxts/fast-string-compare';
 import type { VoidOrVoidArray } from './lib/misc';
 import picocolors from 'picocolors';
 import { tagged as html } from 'foxts/tagged';
-import { compareAndWriteFile } from './lib/create-file';
+import { compareAndWriteFile } from './lib/rules/output';
 import { appendArrayInPlace } from 'foxts/append-array-in-place';
 
 const priorityOrder: Record<'default' | string & {}, number> = {
@@ -77,7 +77,7 @@ export const buildPublic = task(require.main === module, __filename)(async (span
       appendArrayInPlace(
         [
           '/*',
-          '  cache-control: public, max-age=300, stale-while-revalidate=30, stale-if-error=60',
+          '  cache-control: public, max-age=10, stale-while-revalidate=300, stale-if-error=300',
           'https://:project.pages.dev/*',
           '  X-Robots-Tag: noindex'
         ],

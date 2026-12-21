@@ -1,7 +1,7 @@
 // @ts-check
 import path from 'node:path';
 import { task } from './trace';
-import { compareAndWriteFile } from './lib/create-file';
+import { compareAndWriteFile } from './lib/rules/output';
 import { OUTPUT_INTERNAL_DIR } from './constants/dir';
 import { AUGUST_ASN, HUIZE_ASN } from '../Source/ip/badboy_asn';
 
