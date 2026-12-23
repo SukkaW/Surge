@@ -1,7 +1,7 @@
 // @ts-check
 import path from 'node:path';
 import { DOMESTICS, DOH_BOOTSTRAP, AdGuardHomeDNSMapping } from '../Source/non_ip/domestic';
-import { DIRECTS, HOSTS, LAN } from '../Source/non_ip/direct';
+import { DIRECTS, getDNSMappingDomains, HOSTS, LAN } from '../Source/non_ip/direct';
 import type { DNSMapping } from '../Source/non_ip/direct';
 import { fetchRemoteTextLines, readFileIntoProcessedArray } from './lib/fetch-text-by-line';
 import { SpanCategory, task } from './trace';
@@ -56,18 +56,28 @@ export function createGetDnsMappingRule(allowWildcard: boolean) {
   };
 }
 
-export const getDomesticCdnDomainsRulesetPromise = once(() => readFileIntoProcessedArray(path.join(SOURCE_DIR, 'non_ip/domestic_cdn.conf')));
+const getDnsMappingRuleWithWildcard = createGetDnsMappingRule(true);
+
+export const getDomesticCdnDomainsRulesetPromise = once(async () => {
+  const domesticCdn = await readFileIntoProcessedArray(path.join(SOURCE_DIR, 'non_ip/domestic_cdn.conf'));
+
+  Object.values(DOMESTICS).forEach((mapping) => {
+    if (mapping.cdn_download_domains_global?.length) {
+      appendArrayInPlace(domesticCdn, mapping.cdn_download_domains_global.flatMap(getDnsMappingRuleWithWildcard));
+    }
+  });
+
+  return domesticCdn;
+});
 
 export const getDomesticAndDirectDomainsRulesetPromise = once(async () => {
   const domestics = await readFileIntoProcessedArray(path.join(SOURCE_DIR, 'non_ip/domestic.conf'));
   const directs = await readFileIntoProcessedArray(path.resolve(SOURCE_DIR, 'non_ip/direct.conf'));
   const lans: string[] = [];
 
-  const getDnsMappingRuleWithWildcard = createGetDnsMappingRule(true);
-
   [DOH_BOOTSTRAP, DOMESTICS].forEach((item) => {
-    Object.values(item).forEach(({ domains }) => {
-      appendArrayInPlace(domestics, domains.flatMap(getDnsMappingRuleWithWildcard));
+    Object.values(item).forEach((mapping) => {
+      appendArrayInPlace(domestics, getDNSMappingDomains(mapping).flatMap(getDnsMappingRuleWithWildcard));
     });
   });
 
@@ -135,7 +145,8 @@ export const buildDomesticRuleset = task(require.main === module, __filename)(as
     }),
 
     buildLANCacheRuleset(span),
-    ...dataset.map(([name, { ruleset, domains }]) => {
+    ...dataset.map(([name, mapping]) => {
+      const { ruleset } = mapping;
       if (!ruleset) {
         return;
       }
@@ -143,7 +154,7 @@ export const buildDomesticRuleset = task(require.main === module, __filename)(as
       const id = name.toLowerCase();
       const rules = new RuleSet();
 
-      domains.forEach((domain) => {
+      getDNSMappingDomains(mapping).forEach((domain) => {
         const isWildcard = domain.includes('*') || domain.includes('?');
         switch (domain[0]) {
           case '$': {
@@ -215,11 +226,13 @@ export const buildDomesticRuleset = task(require.main === module, __filename)(as
           // Otherwise I could just construct an array directly
           dataset.reduce<Record<string, string>>((acc, cur) => {
             const ruleset_name = cur[0].toLowerCase();
-            const { domains, dns, hosts, ruleset } = cur[1];
+            const { dns, hosts, ruleset } = cur[1];
 
             if (dns == null) {
               return acc;
             }
+
+            const domains = getDNSMappingDomains(cur[1]);
 
             Object.entries(hosts).forEach(([dns, ips]) => {
               acc[dns] ||= ips.join(', ');
@@ -265,7 +278,8 @@ export const buildDomesticRuleset = task(require.main === module, __filename)(as
             interval: number
           }>
         }>((acc, cur) => {
-          const { domains, dns, ruleset, ...rest } = cur[1];
+          const { dns, ruleset, ...rest } = cur[1];
+          const domains = getDNSMappingDomains(cur[1]);
 
           if (ruleset) {
             const ruleset_name = cur[0].toLowerCase();
@@ -338,7 +352,8 @@ export const buildDomesticRuleset = task(require.main === module, __filename)(as
         'https://doh.pub/dns-query',
         'https://dns.alidns.com/dns-query',
         '[//]udp://10.10.1.1:53',
-        ...(([DOMESTICS, DIRECTS, LAN, HOSTS] as const).flatMap(Object.values) as DNSMapping[]).flatMap(({ domains, dns: _dns }) => domains.flatMap((domain) => {
+        ...(([DOMESTICS, DIRECTS, LAN, HOSTS] as const).flatMap(Object.values) as DNSMapping[]).flatMap((mapping) => getDNSMappingDomains(mapping).flatMap((domain) => {
+          const _dns = mapping.dns;
           if (!_dns) {
             return [];
           }

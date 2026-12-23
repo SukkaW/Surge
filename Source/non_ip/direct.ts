@@ -8,13 +8,49 @@ export interface DNSMapping {
   ruleset: boolean,
   dns: string | null,
   /**
-   * domain[0]
+   * Included in domestic, local DNS mapping.
    *
    * + subdomain only
+   *
    * $ domain only exact match
+   *
    * [none] domain and subdomain
    */
-  domains: string[]
+  domains: string[],
+  /**
+   * Heavy CDN/download domains without global coverage.
+   * Included in domestic, local DNS mapping, and Internal/domestic_cdn_download.txt.
+   *
+   * + subdomain only
+   *
+   * $ domain only exact match
+   *
+   * [none] domain and subdomain
+   */
+  cdn_download_domains?: string[],
+  /**
+   * Heavy CDN/download domains with global coverage (accessible directly both in China and abroad).
+   * Included in domestic, local DNS mapping, domestic_cdn, and Internal/domestic_cdn_download.txt.
+   *
+   * + subdomain only
+   *
+   * $ domain only exact match
+   *
+   * [none] domain and subdomain
+   */
+  cdn_download_domains_global?: string[]
+}
+
+export function getDNSMappingDomains(mapping: DNSMapping): readonly string[] {
+  if (!mapping.cdn_download_domains?.length && !mapping.cdn_download_domains_global?.length) {
+    return mapping.domains;
+  }
+
+  return [
+    ...mapping.domains,
+    ...(mapping.cdn_download_domains ?? []),
+    ...(mapping.cdn_download_domains_global ?? [])
+  ];
 }
 
 export const DIRECTS = {

@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { SpanCategory, task } from './trace';
 import { compareAndWriteFile } from './lib/rules/output';
-import { DIRECTS, LAN } from '../Source/non_ip/direct';
+import { DIRECTS, getDNSMappingDomains, LAN } from '../Source/non_ip/direct';
 import type { DNSMapping } from '../Source/non_ip/direct';
 import { DOMESTICS, DOH_BOOTSTRAP } from '../Source/non_ip/domestic';
 import * as yaml from 'yaml';
@@ -65,7 +65,7 @@ export const buildAlwaysRealIPModule = task(require.main === module, __filename)
   const getDnsMappingRuleWithoutWildcard = createGetDnsMappingRule(false);
 
   for (let i = 0, len = dataset.length; i < len; i++) {
-    const { domains } = dataset[i];
+    const domains = getDNSMappingDomains(dataset[i]);
     clashFakeIpFilter.ingest(surgeRuleset(domains.flatMap(getDnsMappingRuleWithoutWildcard)));
   }
 

@@ -7,6 +7,7 @@ import { getTopOneMillionDomains } from './validate-gfwlist';
 import { HostnameSmolTrie } from 'hntrie/smol';
 import { domainToASCII } from 'node:url';
 import tldts from 'tldts-experimental';
+import { getDNSMappingDomains } from '../Source/non_ip/direct';
 import { DOMESTICS } from '../Source/non_ip/domestic';
 
 export async function parseDomesticList() {
@@ -41,7 +42,7 @@ export async function parseDomesticList() {
   );
 
   Object.values(DOMESTICS).forEach(domestic => {
-    domestic.domains.forEach(domain => {
+    getDNSMappingDomains(domestic).forEach(domain => {
       switch (domain[0]) {
         case '+':
         case '$': {

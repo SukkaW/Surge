@@ -11,6 +11,7 @@ import { buildRejectDomainSet } from './build-reject-domainset';
 import { buildChnCidr } from './build-chn-cidr';
 import { buildSpeedtestDomainSet } from './build-speedtest-domainset';
 import { buildDomesticRuleset } from './build-domestic-direct-lan-ruleset-dns-mapping-module';
+import { buildDomesticCdnDownload } from './build-domestic-cdn-download';
 import { buildGlobalRuleset } from './build-global-server-dns-mapping';
 import { buildStreamService } from './build-stream-service';
 
@@ -108,6 +109,7 @@ const buildFinishedLock = path.join(ROOT_DIR, '.BUILD_FINISHED');
         downloadPreviousBuildPromise.then(() => buildChnCidr()),
         downloadPreviousBuildPromise.then(() => buildSpeedtestDomainSet()),
         downloadPreviousBuildPromise.then(() => buildDomesticRuleset()),
+        downloadPreviousBuildPromise.then(() => buildDomesticCdnDownload()),
         downloadPreviousBuildPromise.then(() => buildGlobalRuleset()),
         downloadPreviousBuildPromise.then(() => buildRedirectModule()),
         downloadPreviousBuildPromise.then(() => buildAlwaysRealIPModule()),
