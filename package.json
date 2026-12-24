@@ -42,11 +42,11 @@
     "picocolors": "^1.1.1",
     "split-tunnel": "^0.1.0",
     "stable-hash": "^0.0.6",
-    "tar-fs": "^3.1.4",
+    "tar-fs": "^3.1.5",
     "teleproto": "1.230.1",
     "tinyglobby": "^0.2.17",
-    "tldts": "^7.6.9",
-    "tldts-experimental": "^7.6.9",
+    "tldts": "^7.6.10",
+    "tldts-experimental": "^7.6.10",
     "undici": "^8.14.1",
     "undici-cache-store-better-sqlite3": "^1.1.1",
     "why-is-node-running": "^3.2.3",
@@ -55,7 +55,7 @@
     "yauzl-promise": "^4.0.0"
   },
   "devDependencies": {
-    "@eslint-sukka/node": "^9.3.2",
+    "@eslint-sukka/node": "^9.3.3",
     "@swc-node/register": "^1.12.1",
     "@swc/core": "1.16.22",
     "@types/cacache": "^20.0.1",
@@ -67,13 +67,13 @@
     "bumpp": "^12.3.0",
     "earl": "^2.0.0",
     "eslint": "^10.17.0",
-    "eslint-config-sukka": "^9.3.2",
-    "eslint-formatter-sukka": "^9.3.2",
+    "eslint-config-sukka": "^9.3.3",
+    "eslint-formatter-sukka": "^9.3.3",
     "foxts": "^5.9.2",
     "jest-worker": "^30.5.1",
     "mitata": "^1.0.34",
     "mocha": "^12.0.3",
     "typescript": "^6.0.3"
   },
-  "packageManager": "pnpm@12.29.0"
+  "packageManager": "pnpm@12.30.1"
 }
