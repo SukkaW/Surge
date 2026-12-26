@@ -22,6 +22,7 @@ import { getBuildWorkerFarm } from './lib/build-worker-farm';
 import { output, writeAdGuardHome } from './lib/rules/output';
 import { fetchAssets } from './lib/fetch-assets';
 import { AUGUST_ASN, HUIZE_ASN } from '../Source/ip/badboy_asn';
+import { getClickaduDgaDomains } from './lib/clickadu-dga';
 
 const readLocalRejectDomainsetPromise = readFileIntoProcessedArray(path.join(SOURCE_DIR, 'domainset/reject.conf'));
 const readLocalRejectExtraDomainsetPromise = readFileIntoProcessedArray(path.join(SOURCE_DIR, 'domainset/reject_extra.conf'));
@@ -165,6 +166,9 @@ export const buildRejectDomainSet = task(require.main === module, __filename)(as
         const localDomains = surgeDomainset(localRejectDomainset);
 
         rejectDomainset.ingest(localRules).ingest(localDomains);
+        // 覆盖构建间隔、客户端更新间隔及延迟余量。
+        const now = Date.now();
+        rejectDomainset.addDomain(getClickaduDgaDomains(now, now + 48 * 60 * 60 * 1000));
         rejectExtraDomainset
           .ingest(localRules)
           .ingest(localDomains)
