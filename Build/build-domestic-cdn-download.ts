@@ -22,7 +22,7 @@ function compareDomain(a: string, b: string): number {
   return (a.length - b.length) || fastStringCompare(a, b);
 }
 
-export function ingestHeavyDomesticDomains(ruleSet: RuleSet, heavyDomains: readonly string[]): void {
+function ingestHeavyDomesticDomains(ruleSet: RuleSet, heavyDomains: readonly string[]): void {
   for (let i = 0, len = heavyDomains.length; i < len; i++) {
     const entry = heavyDomains[i];
     if (entry.includes('*') || entry.includes('?')) {
@@ -40,7 +40,7 @@ export function ingestHeavyDomesticDomains(ruleSet: RuleSet, heavyDomains: reado
   }
 }
 
-export function emitPlainDomainList(ir: RuleIR, date: Date = new Date()): Artifact {
+function emitPlainDomainList(ir: RuleIR, date: Date = new Date()): Artifact {
   const lines: string[] = [];
   let di = 0;
   let si = 0;
@@ -54,16 +54,18 @@ export function emitPlainDomainList(ir: RuleIR, date: Date = new Date()): Artifa
       lines.push(d);
       di++;
     } else {
-      lines.push(s);
+      lines.push(s, '*.' + s);
       si++;
     }
   }
 
   while (di < dLen) {
-    lines.push(ir.domains[di++]);
+    lines.push(ir.domains[di]);
+    di++;
   }
   while (si < sLen) {
-    lines.push(ir.domainSuffixes[si++]);
+    lines.push(ir.domainSuffixes[si], '*.' + ir.domainSuffixes[si]);
+    si++;
   }
 
   if (lines.length === 0) {
