@@ -86,7 +86,7 @@
   "devDependencies": {
     "@istanbuljs/nyc-config-typescript": "^1.0.2",
     "@swc-node/register": "^1.12.1",
-    "@swc/core": "1.16.22",
+    "@swc/core": "1.16.32",
     "@types/mocha": "^10.0.10",
     "@types/node": "^26.6.12",
     "bunchee": "^6.12.2",
