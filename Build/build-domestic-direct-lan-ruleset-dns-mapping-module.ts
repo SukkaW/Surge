@@ -13,7 +13,7 @@ import { appendArrayInPlace } from 'foxts/append-array-in-place';
 import { RuleSet } from 'split-tunnel';
 import { mihomo } from 'split-tunnel/mihomo';
 import { surge } from 'split-tunnel/surge';
-import { surgeRuleset } from './lib/ingest-surge';
+import { surgeDomainset, surgeRuleset } from './lib/ingest-surge';
 import { OUTPUT_INTERNAL_DIR, OUTPUT_MODULES_DIR, OUTPUT_MODULES_RULES_DIR, SOURCE_DIR } from './constants/dir';
 import { compareAndWriteFile, logWriteResults, output, writeArtifact } from './lib/rules/output';
 import { $$fetch } from './lib/fetch-retry';
@@ -58,20 +58,10 @@ export function createGetDnsMappingRule(allowWildcard: boolean) {
 
 const getDnsMappingRuleWithWildcard = createGetDnsMappingRule(true);
 
-export const getDomesticCdnDomainsRulesetPromise = once(async () => {
-  const domesticCdn = await readFileIntoProcessedArray(path.join(SOURCE_DIR, 'non_ip/domestic_cdn.conf'));
-
-  Object.values(DOMESTICS).forEach((mapping) => {
-    if (mapping.cdn_download_domains_global?.length) {
-      appendArrayInPlace(domesticCdn, mapping.cdn_download_domains_global.flatMap(getDnsMappingRuleWithWildcard));
-    }
-  });
-
-  return domesticCdn;
-});
-
 export const getDomesticAndDirectDomainsRulesetPromise = once(async () => {
   const domestics = await readFileIntoProcessedArray(path.join(SOURCE_DIR, 'non_ip/domestic.conf'));
+  const domestics_cdn = await readFileIntoProcessedArray(path.join(SOURCE_DIR, 'non_ip/domestic_cdn.conf'));
+  const domestics_cdn_download = await readFileIntoProcessedArray(path.join(SOURCE_DIR, 'domainset/domestic_cdn_download.conf'));
   const directs = await readFileIntoProcessedArray(path.resolve(SOURCE_DIR, 'non_ip/direct.conf'));
   const lans: string[] = [];
 
@@ -80,9 +70,6 @@ export const getDomesticAndDirectDomainsRulesetPromise = once(async () => {
       appendArrayInPlace(domestics, getDNSMappingDomains(mapping).flatMap(getDnsMappingRuleWithWildcard));
     });
   });
-
-  // Keep legacy subscriptions inclusive of the CDN exceptions.
-  appendArrayInPlace(domestics, await getDomesticCdnDomainsRulesetPromise());
 
   Object.values(DIRECTS).forEach(({ domains }) => {
     appendArrayInPlace(directs, domains.flatMap(getDnsMappingRuleWithWildcard));
@@ -94,18 +81,32 @@ export const getDomesticAndDirectDomainsRulesetPromise = once(async () => {
     appendArrayInPlace(lans, domains.flatMap(getDnsMappingRuleWithWildcard));
   });
 
-  return [domestics, directs, lans] as const;
+  return [domestics, directs, lans, domestics_cdn, domestics_cdn_download] as const;
 });
 
 export const buildDomesticRuleset = task(require.main === module, __filename)(async (span) => {
-  const [domestics, directs, lans] = await getDomesticAndDirectDomainsRulesetPromise();
-  const domesticCdn = await getDomesticCdnDomainsRulesetPromise();
+  const [domestics, directs, lans, domestics_cdn, domestics_cdn_download] = await getDomesticAndDirectDomainsRulesetPromise();
 
   const dataset: Array<[name: string, mapping: DNSMapping]> = ([DOH_BOOTSTRAP, DOMESTICS, DIRECTS, LAN, HOSTS] as const).flatMap(Object.entries);
 
   const out = output(span);
-  const domesticsIR = span.traceChildSync('build RuleIR', () => new RuleSet().ingest(surgeRuleset(domestics)).compile(), SpanCategory.Compute);
-  const domesticCdnIR = span.traceChildSync('build RuleIR', () => new RuleSet().ingest(surgeRuleset(domesticCdn)).compile(), SpanCategory.Compute);
+  const domesticsIR = span.traceChildSync(
+    'build RuleIR',
+    () => new RuleSet()
+      .ingest(surgeRuleset(domestics))
+      .ingest(surgeRuleset(domestics_cdn))
+      .ingest(surgeDomainset(domestics_cdn_download))
+      .compile(),
+    SpanCategory.Compute
+  );
+  const domesticCdnIR = span.traceChildSync(
+    'build RuleIR',
+    () => new RuleSet()
+      .ingest(surgeRuleset(domestics_cdn))
+      .ingest(surgeDomainset(domestics_cdn_download))
+      .compile(),
+    SpanCategory.Compute
+  );
   const directsIR = span.traceChildSync('build RuleIR', () => new RuleSet().ingest(surgeRuleset(directs)).compile(), SpanCategory.Compute);
   const lansIR = span.traceChildSync('build RuleIR', () => new RuleSet().ingest(surgeRuleset(lans)).compile(), SpanCategory.Compute);
 
