@@ -642,7 +642,7 @@ describe('RuleSet compiler and lifecycle', () => {
     const brandedForeign = Object.defineProperty({}, Symbol.for('split-tunnel.RuleSet'), { value: true });
     const compiling2 = new RuleSet().addDomain('x.test');
     expect(() => compiling2.compile({
-      coveredBy: [brandedForeign as never]
+      coveredBy: [brandedForeign]
     })).toThrow(TypeError);
     expect(() => compiling2.compile()).toThrow(TypeError);
 

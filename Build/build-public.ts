@@ -119,7 +119,9 @@ function treeHtml(tree: TreeTypeArray, level = 0, closedFolderList: string[] = [
 
   for (let i = 0, len = tree.length; i < len; i++) {
     const entry = tree[i];
-    const open = closedFolderList.includes(entry.name) ? '' : (level === 0 ? 'open' : '');
+    const open = level !== 0 || closedFolderList.includes(entry.name)
+      ? ''
+      : 'open';
 
     if (entry.type === TreeFileType.DIRECTORY) {
       result += html`

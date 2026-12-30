@@ -120,12 +120,7 @@ export const DOMESTICS: Record<string, DNSMapping> = {
       // 'doh.pub',
       // 'dot.pub',
       '+qcloud.com',
-      '+gtimg.cn',
-      '+gtimg.com',
-      '+gtimg.com.cn',
-      '+gdtimg.com',
-      '+idqqimg.com',
-      '+udqqimg.com',
+
       '+igamecj.com', // apex domain no DNS resolution
       'myapp.com',
       '+myqcloud.com',
@@ -167,6 +162,12 @@ export const DOMESTICS: Record<string, DNSMapping> = {
       'webank.com'
     ],
     cdn_download_domains: [
+      '+gtimg.cn',
+      '+gtimg.com.cn',
+      '+gdtimg.com',
+      '+idqqimg.com',
+      '+udqqimg.com',
+
       'cdn-go.cn',
       '+qlivecdn.com',
       '+tcdnlive.com',
@@ -202,6 +203,10 @@ export const DOMESTICS: Record<string, DNSMapping> = {
       '$aqqmusic.tc.qq.com'
     ],
     cdn_download_domains_global: [
+      '+qlogo.cn',
+      '+qpic.cn',
+      '+gtimg.com',
+
       'video.qq.com'
     ]
   },
@@ -224,16 +229,16 @@ export const DOMESTICS: Record<string, DNSMapping> = {
       'biligame.com',
       '+biligame.net', // subdomain only
       'bilicomic.com',
-      'bilicomics.com', // m wap version of bilicomic
+      'bilicomics.com' // m wap version of bilicomic
       // 'bilibilipay.cn', // not owned by bilibili
       // 'bilibilipay.com', // not owned by bilibili
-      '+bulicdn2.com'
     ],
     cdn_download_domains: [
       '+acgvideo.com',
       '+bilivideo.cn',
       '+bilivideo.net',
-      '+bilicdn1.com'
+      '+bilicdn1.com',
+      '+bulicdn2.com'
     ],
     cdn_download_domains_global: [
       'hdslb.com',
@@ -250,8 +255,6 @@ export const DOMESTICS: Record<string, DNSMapping> = {
       'mi.com',
       'duokan.com',
       'miwifi.com',
-      '+mi-img.com',
-      '+mi-idc.com',
       '+xiaoaisound.com', // only subdomains
       '+xiaomixiaoai.com', // only subdomains
       '+mijia.tech', // only subdomains
@@ -267,6 +270,8 @@ export const DOMESTICS: Record<string, DNSMapping> = {
     cdn_download_domains: [
       '+mi-fds.com',
       '+mifile.cn',
+      '+mi-img.com',
+      '+mi-idc.com',
       // Xiaomi / MIUI / HyperOS OTA
       '$bigota.d.miui.com',
       '$hugeota.d.miui.com',
@@ -281,11 +286,6 @@ export const DOMESTICS: Record<string, DNSMapping> = {
     ruleset: true,
     domains: [
       'bytedance.com',
-      '+bytecdn.cn',
-      '+volccdn.com',
-      '+toutiaoimg.com',
-      '+toutiaoimg.cn',
-      '+toutiaostatic.com',
       '+toutiaocloud.com',
       'toutiaopage.com',
       'feiliao.com',
@@ -308,24 +308,15 @@ export const DOMESTICS: Record<string, DNSMapping> = {
       'doubao.com',
       'coze.cn',
       'wukong.com',
-      '+huoshanstatic.com',
-      'huoshanzhibo.com',
       'ixigua.com',
-      '+volccdn.com',
       '+byted-static.com',
       'volces.com', // Use hichina.com NS
       'baike.com',
-      '+zjcdn.com',
-      '+zijieapi.com',
+
       'feelgood.cn',
       'volcengine.com',
       '+bytetcc.com', // Use hichina.com NS
       '+bytednsdoc.com', // Uses alidns.com NS
-      '+byteimg.com', // Uses alidns.com NS
-      '+byteacctimg.com', // Uses alidns.com NS
-      '+byteeffecttos.com', // Use hichina.com NS
-      '+bytescm.com', // Use alidns.com NS
-      '+bytetos.com', // Use alidns.com NS
       '+bdurl.net', // Uses alidns.com NS
       '+ibytedapm.com', // China NS
       'oceanengine.com',
@@ -337,11 +328,27 @@ export const DOMESTICS: Record<string, DNSMapping> = {
       'dcarapi.com',
       // PiPiXia
       'pipix.com',
-      'ppximg.com',
-      'ppxstatic.com',
       'xiaoxiaapi.com'
     ],
     cdn_download_domains: [
+      '+bytecdn.cn',
+      '+volccdn.com',
+      '+toutiaoimg.com',
+      '+toutiaoimg.cn',
+      '+toutiaostatic.com',
+      '+huoshanstatic.com',
+      'huoshanzhibo.com',
+
+      '+volccdn.com',
+
+      '+byteimg.com', // Uses alidns.com NS
+      '+byteacctimg.com', // Uses alidns.com NS
+      '+byteeffecttos.com', // Use hichina.com NS
+      '+bytescm.com', // Use alidns.com NS
+      '+bytetos.com', // Use alidns.com NS
+
+      '+zjcdn.com',
+      '+zijieapi.com',
       '+toutiaovod.com',
       '+douyincdn.com',
       '+douyinliving.com',
@@ -357,7 +364,10 @@ export const DOMESTICS: Record<string, DNSMapping> = {
       'ppxvod.com',
       // rsproxy
       'rsproxy.cn',
-      '$mirrors.volces.com'
+      '$mirrors.volces.com',
+      // PiPiXia
+      'ppximg.com',
+      'ppxstatic.com'
     ]
   },
   BAIDU: {
@@ -371,12 +381,6 @@ export const DOMESTICS: Record<string, DNSMapping> = {
       'baidu.cn',
       'baidu.com',
       'iqiyi.com',
-      '+baidubce.com',
-      '+baiducontent.com',
-      '+baidustatic.com',
-      '+bdstatic.com',
-      '+bdimg.com',
-      '+bcebos.com',
       '+baidubcr.com',
       '+yunjiasu-cdn.net',
       'tieba.com',
@@ -384,14 +388,22 @@ export const DOMESTICS: Record<string, DNSMapping> = {
       'zuoyebang.com',
       'zybang.com',
       'xiaodutv.com',
-      '+shifen.com',
-      '+jomodns.com',
-      '+bdydns.com',
       '+duapp.com'
     ],
     cdn_download_domains: [
+      '+baidubce.com',
+      '+baiducontent.com',
+      '+baidustatic.com',
+      '+bdstatic.com',
+      '+bdimg.com',
+      '+bcebos.com',
       '+bcelive.com',
       '+baidupcs.com',
+
+      '+shifen.com',
+      '+jomodns.com',
+      '+bdydns.com',
+
       '+jomoxc.com', // Baidu PCDN, of sort
       '+antpcdn.com', // Baidu PCDN
       // iQiyi
